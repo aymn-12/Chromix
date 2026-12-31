@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 580 120" width="580" height="120" role="img" aria-label="Chromix — ARGB Hardware Spine Wordmark">
+  <!-- Pure custom vector letterforms with integrated ARGB LED cells -->
+  <!-- C -->
+  <path d="M 89.7 33.2 A 40 40 0 1 0 89.7 86.8 L 78.6 76.7 A 25 25 0 1 1 78.6 43.3 Z" fill="#FAF9F5"/>
+  <!-- H (crossbar replaced by 3 glowing ARGB LED cells) -->
+  <path d="M 104 20 H 119 V 100 H 104 Z M 151 20 H 166 V 100 H 151 Z" fill="#FAF9F5"/>
+  <rect x="122" y="53" width="7.5" height="14" rx="2" fill="#D97757"/>
+  <rect x="131.25" y="53" width="7.5" height="14" rx="2" fill="#F59E0B"/>
+  <rect x="140.5" y="53" width="7.5" height="14" rx="2" fill="#34D399"/>
+  <!-- R -->
+  <path fill-rule="evenodd" d="M 182 20 H 218 A 24 24 0 0 1 218 68 H 197 V 100 H 182 Z M 197 35 H 218 A 9 9 0 0 1 218 53 H 197 Z" fill="#FAF9F5"/>
+  <path d="M 213 65 H 229 L 246 100 H 229 Z" fill="#FAF9F5"/>
+  <!-- O (with centered RGB LED diode core) -->
+  <path fill-rule="evenodd" d="M 300 20 A 40 40 0 1 0 300 100 A 40 40 0 1 0 300 20 Z M 300 35 A 25 25 0 1 1 300 85 A 25 25 0 1 1 300 35 Z" fill="#FAF9F5"/>
+  <rect x="292.5" y="52.5" width="15" height="15" rx="3.5" fill="#38BDF8"/>
+  <!-- M -->
+  <path d="M 356 20 H 373 L 396 62 L 419 20 H 436 V 100 H 421 V 45 L 402 80 H 390 L 371 45 V 100 H 356 Z" fill="#FAF9F5"/>
+  <!-- I (detached glowing top LED diode) -->
+  <rect x="454" y="20" width="15" height="15" rx="3.5" fill="#9C87F5"/>
+  <path d="M 454 42 H 469 V 100 H 454 Z" fill="#FAF9F5"/>
+  <!-- X -->
+  <path d="M 485 20 H 503 L 555 100 H 537 Z" fill="#FAF9F5"/>
+  <path d="M 537 20 H 555 L 503 100 H 485 Z" fill="#FAF9F5"/>
+</svg>

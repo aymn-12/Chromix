@@ -1,0 +1,17 @@
+# Workspace Cargo shortcuts and debug defaults.
+# Usage:
+#   cargo lint   -> strict clippy across all crates
+#   cargo t      -> run all workspace tests
+#   cargo ui     -> launch the desktop GUI
+#   cargo svc    -> run headless hardware/conflict scan
+
+[alias]
+c = "check --workspace --all-targets"
+lint = "clippy --workspace --all-targets -- -D warnings"
+t = "test --workspace"
+ui = "run -p rgb-ui"
+ui-rel = "run --release -p rgb-ui"
+svc = "run -p rgb-service -- --scan-only"
+
+[env]
+RUST_BACKTRACE = "1"

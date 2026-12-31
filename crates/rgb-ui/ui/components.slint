@@ -1,0 +1,737 @@
+// Custom Motion Graphic UI primitives for Unified RGB Controller.
+// Built from scratch with zero std-widgets Slider dependencies.
+
+import { Theme } from "theme.slint";
+
+// ---------------------------------------------------------------------------
+// 1. MgButton: Tactile matte or terracotta focal button
+// ---------------------------------------------------------------------------
+export component MgButton inherits Rectangle {
+    in property <string> label;
+    in property <bool> primary: false;
+    in property <bool> danger: false;
+    in property <bool> pill: false;
+    in property <bool> on-stage: false;
+    callback clicked();
+
+    height: 36px;
+    width: label-text.preferred-width + 28px;
+    horizontal-stretch: 0;
+    border-radius: root.pill ? Theme.radius-pill : Theme.radius-md;
+    border-width: 1px;
+    background: root.primary
+        ? (touch.pressed ? Theme.primary-pressed : touch.has-hover ? Theme.primary-hover : Theme.primary)
+        : (root.danger && (touch.has-hover || touch.pressed))
+            ? Theme.destructive
+            : root.on-stage
+                ? (touch.has-hover || touch.pressed ? Theme.stage-control-hover : Theme.stage-control-bg)
+                : (touch.pressed ? Theme.muted : touch.has-hover ? Theme.secondary-hover : Theme.secondary);
+    border-color: root.primary
+        ? Theme.primary
+        : (root.danger && (touch.has-hover || touch.pressed))
+            ? Theme.destructive
+            : (root.on-stage ? Theme.stage-cell-border : Theme.border);
+
+    animate background, border-color {
+        duration: 130ms;
+        easing: cubic-bezier(0.23, 1, 0.32, 1);
+    }
+
+    label-text := Text {
+        width: 100%;
+        height: 100%;
+        text: root.label;
+        color: root.primary
+            ? Theme.primary-foreground
+            : (root.danger && (touch.has-hover || touch.pressed))
+                ? Theme.destructive-foreground
+                : (root.on-stage ? Theme.stage-foreground : Theme.secondary-foreground);
+        font-size: 13px;
+        font-weight: 600;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 2. MgChip: Tactile capsule selector chip
+// ---------------------------------------------------------------------------
+export component MgChip inherits Rectangle {
+    in property <string> label;
+    in property <bool> active: false;
+    callback clicked();
+
+    height: 34px;
+    width: chip-label.preferred-width + 28px;
+    horizontal-stretch: 0;
+    border-radius: 17px;
+    border-width: 1px;
+    background: root.active
+        ? (touch.pressed ? Theme.primary-pressed : touch.has-hover ? Theme.primary-hover : Theme.primary)
+        : (touch.pressed ? Theme.secondary : touch.has-hover ? Theme.secondary-hover : Theme.muted);
+    border-color: root.active ? Theme.primary : Theme.border;
+
+    animate background, border-color {
+        duration: 140ms;
+        easing: cubic-bezier(0.23, 1, 0.32, 1);
+    }
+
+    chip-label := Text {
+        width: 100%;
+        height: 100%;
+        text: root.label;
+        color: root.active ? Theme.primary-foreground : Theme.foreground;
+        font-size: 12px;
+        font-weight: 600;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 3. MgCapsuleNav: 3-tab floating capsule with sliding active pill indicator
+// ---------------------------------------------------------------------------
+export component MgCapsuleNav inherits Rectangle {
+    in-out property <int> active-tab: 0;
+    callback tab-selected(int);
+
+    property <length> inset: 3px;
+    property <length> segment-width: (root.width - 2 * root.inset) / 3;
+
+    width: 270px;
+    height: 38px;
+    horizontal-stretch: 0;
+    border-radius: 19px;
+    background: Theme.muted;
+    border-width: 1px;
+    border-color: Theme.border;
+
+    // Sliding active indicator pill
+    Rectangle {
+        x: root.inset + clamp(root.active-tab, 0, 2) * root.segment-width;
+        y: root.inset;
+        width: root.segment-width;
+        height: root.height - 2 * root.inset;
+        border-radius: (root.height - 2 * root.inset) / 2;
+        background: Theme.elevated;
+        border-width: 1px;
+        border-color: Theme.border;
+
+        animate x {
+            duration: 200ms;
+            easing: cubic-bezier(0.23, 1, 0.32, 1);
+        }
+    }
+
+    // Segment 0: Studio
+    Rectangle {
+        x: root.inset;
+        y: 0px;
+        width: root.segment-width;
+        height: root.height;
+        background: transparent;
+
+        Text {
+            width: 100%;
+            height: 100%;
+            text: "Studio";
+            color: root.active-tab == 0
+                ? Theme.card-foreground
+                : (t0.has-hover ? Theme.foreground : Theme.muted-foreground);
+            font-size: 13px;
+            font-weight: root.active-tab == 0 ? 700 : 500;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            animate color { duration: 140ms; easing: ease-out; }
+        }
+
+        t0 := TouchArea {
+            mouse-cursor: pointer;
+            clicked => {
+                if (root.active-tab != 0) {
+                    root.active-tab = 0;
+                    root.tab-selected(0);
+                }
+            }
+        }
+    }
+
+    // Segment 1: Devices
+    Rectangle {
+        x: root.inset + root.segment-width;
+        y: 0px;
+        width: root.segment-width;
+        height: root.height;
+        background: transparent;
+
+        Text {
+            width: 100%;
+            height: 100%;
+            text: "Devices";
+            color: root.active-tab == 1
+                ? Theme.card-foreground
+                : (t1.has-hover ? Theme.foreground : Theme.muted-foreground);
+            font-size: 13px;
+            font-weight: root.active-tab == 1 ? 700 : 500;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            animate color { duration: 140ms; easing: ease-out; }
+        }
+
+        t1 := TouchArea {
+            mouse-cursor: pointer;
+            clicked => {
+                if (root.active-tab != 1) {
+                    root.active-tab = 1;
+                    root.tab-selected(1);
+                }
+            }
+        }
+    }
+
+    // Segment 2: Profiles
+    Rectangle {
+        x: root.inset + 2 * root.segment-width;
+        y: 0px;
+        width: root.segment-width;
+        height: root.height;
+        background: transparent;
+
+        Text {
+            width: 100%;
+            height: 100%;
+            text: "Profiles";
+            color: root.active-tab == 2
+                ? Theme.card-foreground
+                : (t2.has-hover ? Theme.foreground : Theme.muted-foreground);
+            font-size: 13px;
+            font-weight: root.active-tab == 2 ? 700 : 500;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            animate color { duration: 140ms; easing: ease-out; }
+        }
+
+        t2 := TouchArea {
+            mouse-cursor: pointer;
+            clicked => {
+                if (root.active-tab != 2) {
+                    root.active-tab = 2;
+                    root.tab-selected(2);
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 4. MgFader: Precision matte horizontal fader (replaces std-widgets Slider)
+// ---------------------------------------------------------------------------
+export component MgFader inherits Rectangle {
+    in-out property <float> value: 0;
+    in property <float> minimum: 0;
+    in property <float> maximum: 100;
+    in property <float> step: 1;
+    in property <color> fill-color: Theme.primary;
+    callback changed(float);
+
+    property <float> ratio: clamp(
+        (clamp(root.value, root.minimum, root.maximum) - root.minimum) / max(root.maximum - root.minimum, 0.0001),
+        0.0,
+        1.0
+    );
+    property <length> edge-pad: 9px;
+    property <length> thumb-cx: root.edge-pad + root.ratio * max(root.width - 2 * root.edge-pad, 1px);
+    property <length> thumb-diameter: (touch.has-hover || touch.pressed) ? 18px : 16px;
+
+    pure function ratio-at(mx: length) -> float {
+        return root.width > 1px
+            ? clamp((mx - root.edge-pad) / max(root.width - 2 * root.edge-pad, 1px), 0.0, 1.0)
+            : 0.0;
+    }
+
+    pure function value-at(mx: length) -> float {
+        return clamp(
+            root.step > 0
+                ? (root.minimum + round((root.ratio-at(mx) * (root.maximum - root.minimum)) / root.step) * root.step)
+                : (root.minimum + root.ratio-at(mx) * (root.maximum - root.minimum)),
+            root.minimum,
+            root.maximum
+        );
+    }
+
+    function apply-mouse(mx: length) {
+        if (root.width > 1px) {
+            if (abs(root.value-at(mx) - root.value) > 0.0001) {
+                root.value = root.value-at(mx);
+                root.changed(root.value);
+            }
+        }
+    }
+
+    height: 28px;
+    min-width: 72px;
+    horizontal-stretch: 1;
+    background: transparent;
+
+    // Matte pill track
+    Rectangle {
+        x: 0px;
+        y: (root.height - self.height) / 2;
+        width: root.width;
+        height: 6px;
+        border-radius: 3px;
+        background: Theme.muted;
+        border-width: 1px;
+        border-color: Theme.border;
+    }
+
+    // Active proportional fill
+    Rectangle {
+        x: 0px;
+        y: (root.height - self.height) / 2;
+        width: root.ratio <= 0.0001 ? 0px : (root.ratio >= 0.9999 ? root.width : root.thumb-cx);
+        height: 6px;
+        border-radius: 3px;
+        background: root.fill-color;
+    }
+
+    // Tactile circular thumb
+    Rectangle {
+        x: root.thumb-cx - self.width / 2;
+        y: (root.height - self.height) / 2;
+        width: root.thumb-diameter;
+        height: root.thumb-diameter;
+        border-radius: self.width / 2;
+        background: Theme.popover;
+        border-width: 2px;
+        border-color: root.fill-color;
+
+        animate width, height {
+            duration: 110ms;
+            easing: ease-out;
+        }
+    }
+
+    touch := TouchArea {
+        width: 100%;
+        height: 100%;
+        mouse-cursor: pointer;
+        pointer-event(ev) => {
+            if (ev.button == PointerEventButton.left && ev.kind == PointerEventKind.down) {
+                root.apply-mouse(self.mouse-x);
+            }
+        }
+        moved => {
+            if (self.pressed) {
+                root.apply-mouse(self.mouse-x);
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 5. MgHueFader: 360-degree rainbow spectrum fader with live color thumb
+// ---------------------------------------------------------------------------
+export component MgHueFader inherits Rectangle {
+    in-out property <float> value: 0;
+    in property <color> indicator-color: Theme.primary;
+    callback changed(float);
+
+    property <float> ratio: clamp(root.value / 360.0, 0.0, 1.0);
+    property <length> edge-pad: 10px;
+    property <length> thumb-cx: root.edge-pad + root.ratio * max(root.width - 2 * root.edge-pad, 1px);
+    property <length> thumb-diameter: (touch.has-hover || touch.pressed) ? 20px : 18px;
+
+    pure function value-at(mx: length) -> float {
+        return root.width > 1px
+            ? clamp(round(clamp((mx - root.edge-pad) / max(root.width - 2 * root.edge-pad, 1px), 0.0, 1.0) * 360.0), 0.0, 360.0)
+            : root.value;
+    }
+
+    function apply-mouse(mx: length) {
+        if (root.width > 1px) {
+            if (abs(root.value-at(mx) - root.value) > 0.0001) {
+                root.value = root.value-at(mx);
+                root.changed(root.value);
+            }
+        }
+    }
+
+    height: 28px;
+    min-width: 72px;
+    horizontal-stretch: 1;
+    background: transparent;
+
+    // 6-stop full-spectrum rainbow gradient track
+    Rectangle {
+        x: 0px;
+        y: (root.height - self.height) / 2;
+        width: root.width;
+        height: 8px;
+        border-radius: 4px;
+        background: @linear-gradient(90deg, #ff3b30 0%, #ffcc00 17%, #34c759 33%, #00c7be 50%, #007aff 67%, #af52de 83%, #ff3b30 100%);
+        border-width: 1px;
+        border-color: Theme.border;
+    }
+
+    // Live color circular thumb
+    Rectangle {
+        x: root.thumb-cx - self.width / 2;
+        y: (root.height - self.height) / 2;
+        width: root.thumb-diameter;
+        height: root.thumb-diameter;
+        border-radius: self.width / 2;
+        background: root.indicator-color;
+        border-width: 2px;
+        border-color: Theme.card-foreground;
+
+        animate width, height {
+            duration: 110ms;
+            easing: ease-out;
+        }
+    }
+
+    touch := TouchArea {
+        width: 100%;
+        height: 100%;
+        mouse-cursor: pointer;
+        pointer-event(ev) => {
+            if (ev.button == PointerEventButton.left && ev.kind == PointerEventKind.down) {
+                root.apply-mouse(self.mouse-x);
+            }
+        }
+        moved => {
+            if (self.pressed) {
+                root.apply-mouse(self.mouse-x);
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 6. MgColorSlot: Tactile Primary / Secondary color selector capsule
+// ---------------------------------------------------------------------------
+export component MgColorSlot inherits Rectangle {
+    in property <string> label;
+    in property <color> swatch;
+    in property <bool> active: false;
+    callback clicked();
+
+    height: 38px;
+    horizontal-stretch: 1;
+    border-radius: 19px;
+    background: root.active
+        ? Theme.capsule
+        : (touch.has-hover ? Theme.secondary-hover : Theme.muted);
+    border-width: root.active ? 2px : 1px;
+    border-color: root.active ? Theme.primary : Theme.border;
+
+    animate background, border-color {
+        duration: 140ms;
+        easing: cubic-bezier(0.23, 1, 0.32, 1);
+    }
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 14px;
+        spacing: 10px;
+
+        // Glowing circular swatch assembly
+        Rectangle {
+            width: 22px;
+            height: 22px;
+            y: (parent.height - self.height) / 2;
+            horizontal-stretch: 0;
+            background: transparent;
+
+            // Soft diffused halo
+            Rectangle {
+                width: 22px;
+                height: 22px;
+                border-radius: 11px;
+                background: root.swatch;
+                opacity: root.active ? 0.32 : 0.16;
+            }
+
+            // Crisp color core
+            Rectangle {
+                x: 4px;
+                y: 4px;
+                width: 14px;
+                height: 14px;
+                border-radius: 7px;
+                background: root.swatch;
+                border-width: 1px;
+                border-color: Theme.border;
+            }
+        }
+
+        Text {
+            text: root.label;
+            color: root.active ? Theme.card-foreground : Theme.muted-foreground;
+            font-size: 12px;
+            font-weight: root.active ? 700 : 500;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 7. MgLedStage: Adaptive Hero Stage (Hardware Orb for 1-LED, Array for N-LED)
+// ---------------------------------------------------------------------------
+export component MgLedStage inherits Rectangle {
+    in property <[color]> colors: [];
+    in property <bool> custom-mode: false;
+    in property <string> device-name: "";
+    in property <string> mode-label: "";
+    in property <string> subtitle: "";
+    callback paint-led(int);
+    callback fill-all();
+    callback clear-all();
+
+    min-height: 184px;
+    preferred-height: 190px;
+    vertical-stretch: 0;
+    border-radius: 20px;
+    background: Theme.stage;
+    border-width: 1px;
+    border-color: Theme.stage-border;
+    clip: true;
+
+    VerticalLayout {
+        padding-left: 20px;
+        padding-right: 20px;
+        padding-top: 14px;
+        padding-bottom: 16px;
+        spacing: 12px;
+
+        // Stage header row
+        HorizontalLayout {
+            height: 28px;
+            vertical-stretch: 0;
+            spacing: 10px;
+
+            Rectangle {
+                width: 7px;
+                height: 7px;
+                y: (parent.height - self.height) / 2;
+                horizontal-stretch: 0;
+                border-radius: 3.5px;
+                background: root.colors.length > 0 ? root.colors[0] : Theme.primary;
+            }
+
+            Text {
+                text: root.custom-mode ? "Click any LED to paint" : "Live stage";
+                color: Theme.stage-foreground;
+                font-size: 13px;
+                font-weight: 600;
+                vertical-alignment: center;
+            }
+
+            Rectangle {
+                horizontal-stretch: 1;
+                background: transparent;
+            }
+
+            if root.custom-mode : MgButton {
+                label: "Fill all";
+                height: 28px;
+                pill: true;
+                on-stage: true;
+                clicked => { root.fill-all(); }
+            }
+
+            if root.custom-mode : MgButton {
+                label: "Clear";
+                height: 28px;
+                pill: true;
+                on-stage: true;
+                clicked => { root.clear-all(); }
+            }
+
+            Text {
+                text: root.subtitle;
+                color: Theme.stage-muted;
+                font-size: 12px;
+                vertical-alignment: center;
+            }
+        }
+
+        // Adaptive geometry 1: Sculptural Hardware Orb for single-zone (1-LED) hardware
+        if root.colors.length == 1 : HorizontalLayout {
+            vertical-stretch: 1;
+            alignment: center;
+            spacing: 22px;
+
+            Rectangle {
+                width: 104px;
+                height: 104px;
+                y: (parent.height - self.height) / 2;
+                horizontal-stretch: 0;
+                background: transparent;
+
+                // Soft outer ambient aura
+                Rectangle {
+                    width: 104px;
+                    height: 104px;
+                    border-radius: 52px;
+                    background: root.colors[0];
+                    opacity: 0.14;
+                }
+
+                // 104x104px matte halo ring
+                Rectangle {
+                    width: 104px;
+                    height: 104px;
+                    border-radius: 52px;
+                    background: transparent;
+                    border-width: 1px;
+                    border-color: Theme.stage-border;
+                }
+
+                // Mid diffused bloom ring
+                Rectangle {
+                    x: 8px;
+                    y: 8px;
+                    width: 88px;
+                    height: 88px;
+                    border-radius: 44px;
+                    background: root.colors[0];
+                    opacity: 0.24;
+                }
+
+                // 72x72px luminous glowing circular core
+                Rectangle {
+                    x: 16px;
+                    y: 16px;
+                    width: 72px;
+                    height: 72px;
+                    border-radius: 36px;
+                    background: root.colors[0];
+                    border-width: root.custom-mode && orb-touch.has-hover ? 2px : 0px;
+                    border-color: Theme.stage-foreground;
+                }
+
+                // Subtle inner optical highlight ring
+                Rectangle {
+                    x: 20px;
+                    y: 20px;
+                    width: 64px;
+                    height: 64px;
+                    border-radius: 32px;
+                    background: transparent;
+                    border-width: 1px;
+                    border-color: Theme.stage-highlight;
+                }
+
+                orb-touch := TouchArea {
+                    mouse-cursor: root.custom-mode ? pointer : default;
+                    clicked => {
+                        if (root.custom-mode) {
+                            root.paint-led(0);
+                        }
+                    }
+                }
+            }
+
+            VerticalLayout {
+                alignment: center;
+                spacing: 4px;
+
+                if root.device-name != "" : Text {
+                    text: root.device-name;
+                    color: Theme.stage-foreground;
+                    font-size: 16px;
+                    font-weight: 600;
+                }
+
+                Text {
+                    text: root.mode-label != ""
+                        ? "Single-zone emitter  /  " + root.mode-label
+                        : "Single-zone emitter";
+                    color: Theme.stage-muted;
+                    font-size: 12px;
+                }
+            }
+        }
+
+        // Adaptive geometry 2: Diffused multi-LED array for strips, fans, and keyboards
+        if root.colors.length > 1 : Rectangle {
+            vertical-stretch: 1;
+            border-radius: 14px;
+            background: Theme.stage-housing;
+            border-width: 1px;
+            border-color: Theme.stage-cell-border;
+            clip: true;
+
+            HorizontalLayout {
+                padding-left: 14px;
+                padding-right: 14px;
+                padding-top: 16px;
+                padding-bottom: 16px;
+                spacing: 6px;
+
+                for c[led-idx] in root.colors : Rectangle {
+                    horizontal-stretch: 1;
+                    border-radius: 8px;
+                    background: c;
+                    border-width: root.custom-mode && led-touch.has-hover ? 2px : 1px;
+                    border-color: root.custom-mode && led-touch.has-hover
+                        ? Theme.stage-foreground
+                        : Theme.stage-cell-border;
+
+                    // Subtle top optical diffuser highlight
+                    Rectangle {
+                        x: 2px;
+                        y: 2px;
+                        width: max(parent.width - 4px, 0px);
+                        height: 3px;
+                        border-radius: 1.5px;
+                        background: Theme.stage-highlight;
+                    }
+
+                    led-touch := TouchArea {
+                        mouse-cursor: root.custom-mode ? pointer : default;
+                        clicked => {
+                            if (root.custom-mode) {
+                                root.paint-led(led-idx);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Fallback before initial frame arrives
+        if root.colors.length == 0 : Rectangle {
+            vertical-stretch: 1;
+            background: transparent;
+
+            Text {
+                width: 100%;
+                height: 100%;
+                text: "Preparing lighting stage...";
+                color: Theme.stage-muted;
+                font-size: 12px;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+    }
+}

@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 580 120" width="580" height="120" role="img" aria-label="Chromix — Woven Optical X Wordmark">
+  <!-- Pure custom vector letterforms: C H R O M I [Woven Mixing X] -->
+  <!-- C -->
+  <path d="M 89.7 33.2 A 40 40 0 1 0 89.7 86.8 L 78.6 76.7 A 25 25 0 1 1 78.6 43.3 Z" fill="#FAF9F5"/>
+  <!-- H -->
+  <path d="M 104 20 H 119 V 52.5 H 151 V 20 H 166 V 100 H 151 V 67.5 H 119 V 100 H 104 Z" fill="#FAF9F5"/>
+  <!-- R -->
+  <path fill-rule="evenodd" d="M 182 20 H 218 A 24 24 0 0 1 218 68 H 197 V 100 H 182 Z M 197 35 H 218 A 9 9 0 0 1 218 53 H 197 Z" fill="#FAF9F5"/>
+  <path d="M 213 65 H 229 L 246 100 H 229 Z" fill="#FAF9F5"/>
+  <!-- O -->
+  <path fill-rule="evenodd" d="M 300 20 A 40 40 0 1 0 300 100 A 40 40 0 1 0 300 20 Z M 300 35 A 25 25 0 1 1 300 85 A 25 25 0 1 1 300 35 Z" fill="#FAF9F5"/>
+  <!-- M -->
+  <path d="M 356 20 H 373 L 396 62 L 419 20 H 436 V 100 H 421 V 45 L 402 80 H 390 L 371 45 V 100 H 356 Z" fill="#FAF9F5"/>
+  <!-- I -->
+  <path d="M 454 20 H 469 V 100 H 454 Z" fill="#FAF9F5"/>
+  <!-- X: Woven negative-space crossing (Terracotta beam over Mint + Lavender split beams) -->
+  <!-- Under-beam top-right (exact parallel negative-space cut) -->
+  <path d="M 538 20 H 556 L 532.5 54.81 L 523.5 41.48 Z" fill="#34D399"/>
+  <!-- Under-beam bottom-left (exact mirror around (520, 60)) -->
+  <path d="M 507.5 65.19 L 516.5 78.52 L 502 100 H 484 Z" fill="#9C87F5"/>
+  <!-- Continuous Over-beam top-left to bottom-right -->
+  <path d="M 484 20 H 502 L 556 100 H 538 Z" fill="#D97757"/>
+</svg>

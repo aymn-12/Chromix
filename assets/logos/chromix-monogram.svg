@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="Chromix Monogram Logo">
+  <!-- Outer geometric C forming a unified housing -->
+  <path d="M174 62 A86 86 0 1 0 174 194" fill="none" stroke="#FAF9F5" stroke-width="26" stroke-linecap="round"/>
+  <!-- Negative-space fused X (two intersecting light beams) inside the C -->
+  <path d="M134 94 L196 162" stroke="#D97757" stroke-width="22" stroke-linecap="round"/>
+  <path d="M196 94 L134 162" stroke="#9C87F5" stroke-width="22" stroke-linecap="round"/>
+  <!-- Unified core node where the beams mix -->
+  <circle cx="165" cy="128" r="13" fill="#FAF9F5"/>
+</svg>

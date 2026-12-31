@@ -1,0 +1,345 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Chromix — Hand-Crafted Brand Identity Sheet</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: Outfit, 'Segoe UI', system-ui, sans-serif;
+      background: #1a1918;
+      color: #f1f1ef;
+      padding: 36px 28px 64px;
+      max-width: 1240px;
+      margin: 0 auto;
+    }
+    header { margin-bottom: 30px; }
+    h1 { font-size: 26px; font-weight: 700; letter-spacing: -0.02em; margin-bottom: 6px; }
+    p.sub { color: #b7b5a9; font-size: 14px; }
+    .section { margin-bottom: 34px; }
+    .section-head {
+      display: flex; align-items: baseline; justify-content: space-between;
+      margin-bottom: 12px; gap: 12px;
+    }
+    .section-head h2 { font-size: 16px; font-weight: 600; color: #faf9f5; }
+    .section-head span { font-size: 12px; color: #b7b5a9; }
+    .row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+    @media (max-width: 900px) { .row { grid-template-columns: 1fr; } }
+    .tile {
+      border-radius: 16px;
+      border: 1px solid #3e3e38;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    .stage {
+      flex: 1;
+      min-height: 170px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 28px 22px;
+    }
+    .stage.dark { background: #262624; }
+    .stage.light { background: #faf9f5; }
+    .stage.paper {
+      background:
+        radial-gradient(circle at 20% 20%, rgba(255,255,255,0.6), transparent 60%),
+        #ece9e1;
+    }
+    .stage svg { max-width: 100%; height: auto; display: block; }
+    /* Swap white fills for light & paper previews */
+    .stage.light .ink, .stage.paper .ink { fill: #141413; }
+    .stage.paper .mono { fill: #1b1b19; }
+    .stage.paper svg { filter: drop-shadow(0 1px 0 rgba(255,255,255,0.85)); }
+    .cap {
+      padding: 10px 14px;
+      font-size: 11px;
+      color: #b7b5a9;
+      background: #2c2c2b;
+      border-top: 1px solid #3e3e38;
+    }
+    .sizes {
+      display: flex; align-items: flex-end; gap: 28px; flex-wrap: wrap;
+      justify-content: center;
+    }
+    .size-item { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+    .size-item small { font-size: 11px; color: #b7b5a9; }
+    .app-chip {
+      display: flex; align-items: center; justify-content: center;
+      border-radius: 22%; background: #1f1e1d; border: 1px solid #3e3e38;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Chromix — Custom Vector Logo Concepts (Zero System Fonts)</h1>
+    <p class="sub">100% hand-constructed geometric SVG paths tested on Claude Dark, Claude Light, and Monochrome Paper.</p>
+  </header>
+
+  <!-- CONCEPT 1 -->
+  <section class="section">
+    <div class="section-head">
+      <h2>Concept 1 — Tri-Aperture "O" (Recommended Flagship)</h2>
+      <span>3 swirled RGB optical blades form the O with 14° negative-space shutter cuts</span>
+    </div>
+    <div class="row">
+      <div class="tile">
+        <div class="stage dark">
+          <svg viewBox="0 0 580 120" width="340">
+            <path class="ink" d="M 89.7 33.2 A 40 40 0 1 0 89.7 86.8 L 78.6 76.7 A 25 25 0 1 1 78.6 43.3 Z" fill="#FAF9F5"/>
+            <path class="ink" d="M 104 20 H 119 V 52.5 H 151 V 20 H 166 V 100 H 151 V 67.5 H 119 V 100 H 104 Z" fill="#FAF9F5"/>
+            <path class="ink" fill-rule="evenodd" d="M 182 20 H 218 A 24 24 0 0 1 218 68 H 197 V 100 H 182 Z M 197 35 H 218 A 9 9 0 0 1 218 53 H 197 Z" fill="#FAF9F5"/>
+            <path class="ink" d="M 213 65 H 229 L 246 100 H 229 Z" fill="#FAF9F5"/>
+            <path class="mono" d="M 304.87 20.3 A 40 40 0 0 1 336.82 75.63 L 318.84 73.19 A 23 23 0 0 0 307.49 38.25 Z" fill="#D97757"/>
+            <path class="mono" d="M 331.95 84.07 A 40 40 0 0 1 268.05 84.07 L 279.15 69.72 A 23 23 0 0 0 315.09 77.36 Z" fill="#34D399"/>
+            <path class="mono" d="M 263.18 75.63 A 40 40 0 0 1 295.13 20.3 L 302 37.09 A 23 23 0 0 0 277.42 64.39 Z" fill="#9C87F5"/>
+            <path class="ink" d="M 356 20 H 373 L 396 62 L 419 20 H 436 V 100 H 421 V 45 L 402 80 H 390 L 371 45 V 100 H 356 Z" fill="#FAF9F5"/>
+            <path class="ink" d="M 454 20 H 469 V 100 H 454 Z" fill="#FAF9F5"/>
+            <path class="ink" d="M 485 20 H 503 L 555 100 H 537 Z M 537 20 H 555 L 503 100 H 485 Z" fill="#FAF9F5"/>
+          </svg>
+        </div>
+        <div class="cap">Claude Dark (#262624)</div>
+      </div>
+      <div class="tile">
+        <div class="stage light">
+          <svg viewBox="0 0 580 120" width="340">
+            <path class="ink" d="M 89.7 33.2 A 40 40 0 1 0 89.7 86.8 L 78.6 76.7 A 25 25 0 1 1 78.6 43.3 Z" fill="#FAF9F5"/>
+            <path class="ink" d="M 104 20 H 119 V 52.5 H 151 V 20 H 166 V 100 H 151 V 67.5 H 119 V 100 H 104 Z" fill="#FAF9F5"/>
+            <path class="ink" fill-rule="evenodd" d="M 182 20 H 218 A 24 24 0 0 1 218 68 H 197 V 100 H 182 Z M 197 35 H 218 A 9 9 0 0 1 218 53 H 197 Z" fill="#FAF9F5"/>
+            <path class="ink" d="M 213 65 H 229 L 246 100 H 229 Z" fill="#FAF9F5"/>
+            <path d="M 304.87 20.3 A 40 40 0 0 1 336.82 75.63 L 318.84 73.19 A 23 23 0 0 0 307.49 38.25 Z" fill="#C96442"/>
+            <path d="M 331.95 84.07 A 40 40 0 0 1 268.05 84.07 L 279.15 69.72 A 23 23 0 0 0 315.09 77.36 Z" fill="#16A34A"/>
+            <path d="M 263.18 75.63 A 40 40 0 0 1 295.13 20.3 L 302 37.09 A 23 23 0 0 0 277.42 64.39 Z" fill="#7C5CE6"/>
+            <path class="ink" d="M 356 20 H 373 L 396 62 L 419 20 H 436 V 100 H 421 V 45 L 402 80 H 390 L 371 45 V 100 H 356 Z" fill="#FAF9F5"/>
+            <path class="ink" d="M 454 20 H 469 V 100 H 454 Z" fill="#FAF9F5"/>
+            <path class="ink" d="M 485 20 H 503 L 555 100 H 537 Z M 537 20 H 555 L 503 100 H 485 Z" fill="#FAF9F5"/>
+          </svg>
+        </div>
+        <div class="cap">Claude Light (#FAF9F5)</div>
+      </div>
+      <div class="tile">
+        <div class="stage paper">
+          <svg viewBox="0 0 580 120" width="340">
+            <path class="ink" d="M 89.7 33.2 A 40 40 0 1 0 89.7 86.8 L 78.6 76.7 A 25 25 0 1 1 78.6 43.3 Z" fill="#FAF9F5"/>
+            <path class="ink" d="M 104 20 H 119 V 52.5 H 151 V 20 H 166 V 100 H 151 V 67.5 H 119 V 100 H 104 Z" fill="#FAF9F5"/>
+            <path class="ink" fill-rule="evenodd" d="M 182 20 H 218 A 24 24 0 0 1 218 68 H 197 V 100 H 182 Z M 197 35 H 218 A 9 9 0 0 1 218 53 H 197 Z" fill="#FAF9F5"/>
+            <path class="ink" d="M 213 65 H 229 L 246 100 H 229 Z" fill="#FAF9F5"/>
+            <path class="mono" d="M 304.87 20.3 A 40 40 0 0 1 336.82 75.63 L 318.84 73.19 A 23 23 0 0 0 307.49 38.25 Z"/>
+            <path class="mono" d="M 331.95 84.07 A 40 40 0 0 1 268.05 84.07 L 279.15 69.72 A 23 23 0 0 0 315.09 77.36 Z"/>
+            <path class="mono" d="M 263.18 75.63 A 40 40 0 0 1 295.13 20.3 L 302 37.09 A 23 23 0 0 0 277.42 64.39 Z"/>
+            <path class="ink" d="M 356 20 H 373 L 396 62 L 419 20 H 436 V 100 H 421 V 45 L 402 80 H 390 L 371 45 V 100 H 356 Z" fill="#FAF9F5"/>
+            <path class="ink" d="M 454 20 H 469 V 100 H 454 Z" fill="#FAF9F5"/>
+            <path class="ink" d="M 485 20 H 503 L 555 100 H 537 Z M 537 20 H 555 L 503 100 H 485 Z" fill="#FAF9F5"/>
+          </svg>
+        </div>
+        <div class="cap">Monochrome Print / Emboss Test</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- CONCEPT 2 -->
+  <section class="section">
+    <div class="section-head">
+      <h2>Concept 2 — Woven Optical "X" (Restraint &amp; Negative Space)</h2>
+      <span>Single visual twist on the X: converging color channels crossing cleanly with negative-space depth</span>
+    </div>
+    <div class="row">
+      <div class="tile">
+        <div class="stage dark">
+          <svg viewBox="0 0 580 120" width="340">
+            <path class="ink" d="M 89.7 33.2 A 40 40 0 1 0 89.7 86.8 L 78.6 76.7 A 25 25 0 1 1 78.6 43.3 Z" fill="#FAF9F5"/>
+            <path class="ink" d="M 104 20 H 119 V 52.5 H 151 V 20 H 166 V 100 H 151 V 67.5 H 119 V 100 H 104 Z" fill="#FAF9F5"/>
+            <path class="ink" fill-rule="evenodd" d="M 182 20 H 218 A 24 24 0 0 1 218 68 H 197 V 100 H 182 Z M 197 35 H 218 A 9 9 0 0 1 218 53 H 197 Z" fill="#FAF9F5"/>
+            <path class="ink" d="M 213 65 H 229 L 246 100 H 229 Z" fill="#FAF9F5"/>
+            <path class="ink" fill-rule="evenodd" d="M 300 20 A 40 40 0 1 0 300 100 A 40 40 0 1 0 300 20 Z M 300 35 A 25 25 0 1 1 300 85 A 25 25 0 1 1 300 35 Z" fill="#FAF9F5"/>
+            <path class="ink" d="M 356 20 H 373 L 396 62 L 419 20 H 436 V 100 H 421 V 45 L 402 80 H 390 L 371 45 V 100 H 356 Z" fill="#FAF9F5"/>
+            <path class="ink" d="M 454 20 H 469 V 100 H 454 Z" fill="#FAF9F5"/>
+            <path d="M 538 20 H 556 L 532.5 54.81 L 523.5 41.48 Z" fill="#34D399"/>
+            <path d="M 507.5 65.19 L 516.5 78.52 L 502 100 H 484 Z" fill="#9C87F5"/>
+            <path d="M 484 20 H 502 L 556 100 H 538 Z" fill="#D97757"/>
+          </svg>
+        </div>
+        <div class="cap">Claude Dark</div>
+      </div>
+      <div class="tile">
+        <div class="stage light">
+          <svg viewBox="0 0 580 120" width="340">
+            <path class="ink" d="M 89.7 33.2 A 40 40 0 1 0 89.7 86.8 L 78.6 76.7 A 25 25 0 1 1 78.6 43.3 Z" fill="#FAF9F5"/>
+            <path class="ink" d="M 104 20 H 119 V 52.5 H 151 V 20 H 166 V 100 H 151 V 67.5 H 119 V 100 H 104 Z" fill="#FAF9F5"/>
+            <path class="ink" fill-rule="evenodd" d="M 182 20 H 218 A 24 24 0 0 1 218 68 H 197 V 100 H 182 Z M 197 35 H 218 A 9 9 0 0 1 218 53 H 197 Z" fill="#FAF9F5"/>
+            <path class="ink" d="M 213 65 H 229 L 246 100 H 229 Z" fill="#FAF9F5"/>
+            <path class="ink" fill-rule="evenodd" d="M 300 20 A 40 40 0 1 0 300 100 A 40 40 0 1 0 300 20 Z M 300 35 A 25 25 0 1 1 300 85 A 25 25 0 1 1 300 35 Z" fill="#FAF9F5"/>
+            <path class="ink" d="M 356 20 H 373 L 396 62 L 419 20 H 436 V 100 H 421 V 45 L 402 80 H 390 L 371 45 V 100 H 356 Z" fill="#FAF9F5"/>
+            <path class="ink" d="M 454 20 H 469 V 100 H 454 Z" fill="#FAF9F5"/>
+            <path d="M 538 20 H 556 L 532.5 54.81 L 523.5 41.48 Z" fill="#16A34A"/>
+            <path d="M 507.5 65.19 L 516.5 78.52 L 502 100 H 484 Z" fill="#7C5CE6"/>
+            <path d="M 484 20 H 502 L 556 100 H 538 Z" fill="#C96442"/>
+          </svg>
+        </div>
+        <div class="cap">Claude Light</div>
+      </div>
+      <div class="tile">
+        <div class="stage paper">
+          <svg viewBox="0 0 580 120" width="340">
+            <path class="ink" d="M 89.7 33.2 A 40 40 0 1 0 89.7 86.8 L 78.6 76.7 A 25 25 0 1 1 78.6 43.3 Z"/>
+            <path class="ink" d="M 104 20 H 119 V 52.5 H 151 V 20 H 166 V 100 H 151 V 67.5 H 119 V 100 H 104 Z"/>
+            <path class="ink" fill-rule="evenodd" d="M 182 20 H 218 A 24 24 0 0 1 218 68 H 197 V 100 H 182 Z M 197 35 H 218 A 9 9 0 0 1 218 53 H 197 Z"/>
+            <path class="ink" d="M 213 65 H 229 L 246 100 H 229 Z"/>
+            <path class="ink" fill-rule="evenodd" d="M 300 20 A 40 40 0 1 0 300 100 A 40 40 0 1 0 300 20 Z M 300 35 A 25 25 0 1 1 300 85 A 25 25 0 1 1 300 35 Z"/>
+            <path class="ink" d="M 356 20 H 373 L 396 62 L 419 20 H 436 V 100 H 421 V 45 L 402 80 H 390 L 371 45 V 100 H 356 Z"/>
+            <path class="ink" d="M 454 20 H 469 V 100 H 454 Z"/>
+            <path class="mono" d="M 538 20 H 556 L 532.5 54.81 L 523.5 41.48 Z"/>
+            <path class="mono" d="M 507.5 65.19 L 516.5 78.52 L 502 100 H 484 Z"/>
+            <path class="mono" d="M 484 20 H 502 L 556 100 H 538 Z"/>
+          </svg>
+        </div>
+        <div class="cap">Monochrome Print / Emboss Test</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- CONCEPT 3 -->
+  <section class="section">
+    <div class="section-head">
+      <h2>Concept 3 — ARGB Hardware Spine</h2>
+      <span>Individual addressable LED cells embedded natively inside H, O, and I</span>
+    </div>
+    <div class="row">
+      <div class="tile">
+        <div class="stage dark">
+          <svg viewBox="0 0 580 120" width="340">
+            <path class="ink" d="M 89.7 33.2 A 40 40 0 1 0 89.7 86.8 L 78.6 76.7 A 25 25 0 1 1 78.6 43.3 Z" fill="#FAF9F5"/>
+            <path class="ink" d="M 104 20 H 119 V 100 H 104 Z M 151 20 H 166 V 100 H 151 Z" fill="#FAF9F5"/>
+            <rect x="122" y="53" width="7.5" height="14" rx="2" fill="#D97757"/>
+            <rect x="131.25" y="53" width="7.5" height="14" rx="2" fill="#F59E0B"/>
+            <rect x="140.5" y="53" width="7.5" height="14" rx="2" fill="#34D399"/>
+            <path class="ink" fill-rule="evenodd" d="M 182 20 H 218 A 24 24 0 0 1 218 68 H 197 V 100 H 182 Z M 197 35 H 218 A 9 9 0 0 1 218 53 H 197 Z" fill="#FAF9F5"/>
+            <path class="ink" d="M 213 65 H 229 L 246 100 H 229 Z" fill="#FAF9F5"/>
+            <path class="ink" fill-rule="evenodd" d="M 300 20 A 40 40 0 1 0 300 100 A 40 40 0 1 0 300 20 Z M 300 35 A 25 25 0 1 1 300 85 A 25 25 0 1 1 300 35 Z" fill="#FAF9F5"/>
+            <rect x="292.5" y="52.5" width="15" height="15" rx="3.5" fill="#38BDF8"/>
+            <path class="ink" d="M 356 20 H 373 L 396 62 L 419 20 H 436 V 100 H 421 V 45 L 402 80 H 390 L 371 45 V 100 H 356 Z" fill="#FAF9F5"/>
+            <rect x="454" y="20" width="15" height="15" rx="3.5" fill="#9C87F5"/>
+            <path class="ink" d="M 454 42 H 469 V 100 H 454 Z" fill="#FAF9F5"/>
+            <path class="ink" d="M 485 20 H 503 L 555 100 H 537 Z M 537 20 H 555 L 503 100 H 485 Z" fill="#FAF9F5"/>
+          </svg>
+        </div>
+        <div class="cap">Claude Dark</div>
+      </div>
+      <div class="tile">
+        <div class="stage light">
+          <svg viewBox="0 0 580 120" width="340">
+            <path class="ink" d="M 89.7 33.2 A 40 40 0 1 0 89.7 86.8 L 78.6 76.7 A 25 25 0 1 1 78.6 43.3 Z" fill="#FAF9F5"/>
+            <path class="ink" d="M 104 20 H 119 V 100 H 104 Z M 151 20 H 166 V 100 H 151 Z" fill="#FAF9F5"/>
+            <rect x="122" y="53" width="7.5" height="14" rx="2" fill="#C96442"/>
+            <rect x="131.25" y="53" width="7.5" height="14" rx="2" fill="#D97706"/>
+            <rect x="140.5" y="53" width="7.5" height="14" rx="2" fill="#16A34A"/>
+            <path class="ink" fill-rule="evenodd" d="M 182 20 H 218 A 24 24 0 0 1 218 68 H 197 V 100 H 182 Z M 197 35 H 218 A 9 9 0 0 1 218 53 H 197 Z" fill="#FAF9F5"/>
+            <path class="ink" d="M 213 65 H 229 L 246 100 H 229 Z" fill="#FAF9F5"/>
+            <path class="ink" fill-rule="evenodd" d="M 300 20 A 40 40 0 1 0 300 100 A 40 40 0 1 0 300 20 Z M 300 35 A 25 25 0 1 1 300 85 A 25 25 0 1 1 300 35 Z" fill="#FAF9F5"/>
+            <rect x="292.5" y="52.5" width="15" height="15" rx="3.5" fill="#0284C7"/>
+            <path class="ink" d="M 356 20 H 373 L 396 62 L 419 20 H 436 V 100 H 421 V 45 L 402 80 H 390 L 371 45 V 100 H 356 Z" fill="#FAF9F5"/>
+            <rect x="454" y="20" width="15" height="15" rx="3.5" fill="#7C5CE6"/>
+            <path class="ink" d="M 454 42 H 469 V 100 H 454 Z" fill="#FAF9F5"/>
+            <path class="ink" d="M 485 20 H 503 L 555 100 H 537 Z M 537 20 H 555 L 503 100 H 485 Z" fill="#FAF9F5"/>
+          </svg>
+        </div>
+        <div class="cap">Claude Light</div>
+      </div>
+      <div class="tile">
+        <div class="stage paper">
+          <svg viewBox="0 0 580 120" width="340">
+            <path class="ink" d="M 89.7 33.2 A 40 40 0 1 0 89.7 86.8 L 78.6 76.7 A 25 25 0 1 1 78.6 43.3 Z"/>
+            <path class="ink" d="M 104 20 H 119 V 100 H 104 Z M 151 20 H 166 V 100 H 151 Z"/>
+            <rect class="mono" x="122" y="53" width="7.5" height="14" rx="2"/>
+            <rect class="mono" x="131.25" y="53" width="7.5" height="14" rx="2"/>
+            <rect class="mono" x="140.5" y="53" width="7.5" height="14" rx="2"/>
+            <path class="ink" fill-rule="evenodd" d="M 182 20 H 218 A 24 24 0 0 1 218 68 H 197 V 100 H 182 Z M 197 35 H 218 A 9 9 0 0 1 218 53 H 197 Z"/>
+            <path class="ink" d="M 213 65 H 229 L 246 100 H 229 Z"/>
+            <path class="ink" fill-rule="evenodd" d="M 300 20 A 40 40 0 1 0 300 100 A 40 40 0 1 0 300 20 Z M 300 35 A 25 25 0 1 1 300 85 A 25 25 0 1 1 300 35 Z"/>
+            <rect class="mono" x="292.5" y="52.5" width="15" height="15" rx="3.5"/>
+            <path class="ink" d="M 356 20 H 373 L 396 62 L 419 20 H 436 V 100 H 421 V 45 L 402 80 H 390 L 371 45 V 100 H 356 Z"/>
+            <rect class="mono" x="454" y="20" width="15" height="15" rx="3.5"/>
+            <path class="ink" d="M 454 42 H 469 V 100 H 454 Z"/>
+            <path class="ink" d="M 485 20 H 503 L 555 100 H 537 Z M 537 20 H 555 L 503 100 H 485 Z"/>
+          </svg>
+        </div>
+        <div class="cap">Monochrome Print / Emboss Test</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- CONCEPT 4: APP ICON EMBLEM + SIZE TESTS -->
+  <section class="section">
+    <div class="section-head">
+      <h2>Concept 4 — Tri-Arc C·X Emblem (App Icon · Taskbar · GitHub Avatar)</h2>
+      <span>3 miter-cut RGB arc segments forming a C housing around a negative-space woven X</span>
+    </div>
+    <div class="row">
+      <div class="tile">
+        <div class="stage dark">
+          <svg viewBox="0 0 256 256" width="136">
+            <path d="M 71.36 55.5 A 92 92 0 0 1 196.37 66.44 L 169.62 90.53 A 56 56 0 0 0 93.52 83.87 Z" fill="#D97757"/>
+            <path d="M 60.72 190.74 A 92 92 0 0 1 60.72 65.26 L 87.04 89.81 A 56 56 0 0 0 87.04 166.19 Z" fill="#34D399"/>
+            <path d="M 196.37 189.56 A 92 92 0 0 1 71.36 200.5 L 93.52 172.13 A 56 56 0 0 0 169.62 165.47 Z" fill="#9C87F5"/>
+            <path d="M 176 92 H 196 L 171 122 L 161 110 Z M 141 134 L 151 146 L 136 164 H 116 Z M 116 92 H 136 L 196 164 H 176 Z" fill="#FAF9F5"/>
+          </svg>
+        </div>
+        <div class="cap">Full Emblem (Dark)</div>
+      </div>
+      <div class="tile">
+        <div class="stage paper">
+          <svg viewBox="0 0 256 256" width="136">
+            <path class="mono" d="M 71.36 55.5 A 92 92 0 0 1 196.37 66.44 L 169.62 90.53 A 56 56 0 0 0 93.52 83.87 Z"/>
+            <path class="mono" d="M 60.72 190.74 A 92 92 0 0 1 60.72 65.26 L 87.04 89.81 A 56 56 0 0 0 87.04 166.19 Z"/>
+            <path class="mono" d="M 196.37 189.56 A 92 92 0 0 1 71.36 200.5 L 93.52 172.13 A 56 56 0 0 0 169.62 165.47 Z"/>
+            <path class="mono" d="M 176 92 H 196 L 171 122 L 161 110 Z M 141 134 L 151 146 L 136 164 H 116 Z M 116 92 H 136 L 196 164 H 176 Z"/>
+          </svg>
+        </div>
+        <div class="cap">Monochrome Stamp Test</div>
+      </div>
+      <div class="tile">
+        <div class="stage dark">
+          <div class="sizes">
+            <div class="size-item">
+              <div class="app-chip" style="width:64px;height:64px;">
+                <svg viewBox="0 0 256 256" width="48">
+                  <path d="M 71.36 55.5 A 92 92 0 0 1 196.37 66.44 L 169.62 90.53 A 56 56 0 0 0 93.52 83.87 Z" fill="#D97757"/>
+                  <path d="M 60.72 190.74 A 92 92 0 0 1 60.72 65.26 L 87.04 89.81 A 56 56 0 0 0 87.04 166.19 Z" fill="#34D399"/>
+                  <path d="M 196.37 189.56 A 92 92 0 0 1 71.36 200.5 L 93.52 172.13 A 56 56 0 0 0 169.62 165.47 Z" fill="#9C87F5"/>
+                  <path d="M 176 92 H 196 L 171 122 L 161 110 Z M 141 134 L 151 146 L 136 164 H 116 Z M 116 92 H 136 L 196 164 H 176 Z" fill="#FAF9F5"/>
+                </svg>
+              </div>
+              <small>64px App</small>
+            </div>
+            <div class="size-item">
+              <div class="app-chip" style="width:40px;height:40px;">
+                <svg viewBox="0 0 256 256" width="30">
+                  <path d="M 71.36 55.5 A 92 92 0 0 1 196.37 66.44 L 169.62 90.53 A 56 56 0 0 0 93.52 83.87 Z" fill="#D97757"/>
+                  <path d="M 60.72 190.74 A 92 92 0 0 1 60.72 65.26 L 87.04 89.81 A 56 56 0 0 0 87.04 166.19 Z" fill="#34D399"/>
+                  <path d="M 196.37 189.56 A 92 92 0 0 1 71.36 200.5 L 93.52 172.13 A 56 56 0 0 0 169.62 165.47 Z" fill="#9C87F5"/>
+                  <path d="M 176 92 H 196 L 171 122 L 161 110 Z M 141 134 L 151 146 L 136 164 H 116 Z M 116 92 H 136 L 196 164 H 176 Z" fill="#FAF9F5"/>
+                </svg>
+              </div>
+              <small>40px Sidebar</small>
+            </div>
+            <div class="size-item">
+              <div class="app-chip" style="width:24px;height:24px;">
+                <svg viewBox="0 0 256 256" width="16">
+                  <path d="M 71.36 55.5 A 92 92 0 0 1 196.37 66.44 L 169.62 90.53 A 56 56 0 0 0 93.52 83.87 Z" fill="#D97757"/>
+                  <path d="M 60.72 190.74 A 92 92 0 0 1 60.72 65.26 L 87.04 89.81 A 56 56 0 0 0 87.04 166.19 Z" fill="#34D399"/>
+                  <path d="M 196.37 189.56 A 92 92 0 0 1 71.36 200.5 L 93.52 172.13 A 56 56 0 0 0 169.62 165.47 Z" fill="#9C87F5"/>
+                  <path d="M 176 92 H 196 L 171 122 L 161 110 Z M 141 134 L 151 146 L 136 164 H 116 Z M 116 92 H 136 L 196 164 H 176 Z" fill="#FAF9F5"/>
+                </svg>
+              </div>
+              <small>16px Tray</small>
+            </div>
+          </div>
+        </div>
+        <div class="cap">Legibility at 64px / 40px / 16px</div>
+      </div>
+    </div>
+  </section>
+</body>
+</html>

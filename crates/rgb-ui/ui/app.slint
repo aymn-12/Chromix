@@ -1,0 +1,1426 @@
+// Unified RGB Controller - Motion Graphic UI + Claude Matte Console.
+
+import { LineEdit, Palette, ScrollView } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import {
+    MgButton,
+    MgCapsuleNav,
+    MgChip,
+    MgColorSlot,
+    MgFader,
+    MgHueFader,
+    MgLedStage,
+} from "components.slint";
+
+export struct DeviceItem {
+    name: string,
+    detail: string,
+    effect_label: string,
+    accent_color: color,
+    selected: bool,
+}
+
+export struct HardwareItem {
+    name: string,
+    category: string,
+    status: string,
+    controllable: bool,
+}
+
+export struct ProfileItem {
+    index: int,
+    name: string,
+    detail: string,
+    primary_color: color,
+    secondary_color: color,
+}
+
+export struct ColorPreset {
+    hex: string,
+    color: color,
+}
+
+export component AppWindow inherits Window {
+    title: "Chromix";
+    icon: @image-url("../../../assets/logos/chromix-icon.png");
+    preferred-width: 1280px;
+    preferred-height: 840px;
+    min-width: 920px;
+    min-height: 640px;
+    background: Theme.background;
+    default-font-family: "Outfit";
+
+    init => {
+        Palette.color-scheme = Theme.dark ? ColorScheme.dark : ColorScheme.light;
+    }
+
+    // ----- State pushed by Rust -----
+    in property <[color]> led-colors: [];
+    in property <[DeviceItem]> devices: [];
+    in property <[HardwareItem]> hardware: [];
+    in property <bool> hardware-empty: true;
+    in property <string> hardware-note: "";
+    in property <string> plugins-note: "0 plugins loaded";
+    in property <[ProfileItem]> profiles: [];
+    in property <bool> profiles-empty: true;
+    in property <string> profiles-note: "";
+    in property <bool> conflicts-ok: true;
+    in property <string> conflict-text: "No conflicting RGB control software detected.";
+
+    in-out property <bool> sync-all: false;
+    in property <bool> is-laptop: false;
+    in property <bool> using-preview-devices: true;
+    in property <string> preview-notice: "";
+    in property <string> machine-label: "Desktop PC";
+    in-out property <bool> eco-fps: false;
+    in property <bool> device-per-led: true;
+    in property <bool> device-supports-direction: true;
+    in property <bool> device-supports-secondary: true;
+    in-out property <bool> editing-secondary: false;
+    in-out property <bool> reverse-direction: false;
+    in-out property <float> hue-deg: 15;
+    in-out property <float> r-channel: 217;
+    in-out property <float> g-channel: 119;
+    in-out property <float> b-channel: 87;
+    in-out property <string> hex-text: "#D97757";
+    in property <color> primary-swatch: Theme.primary;
+    in property <color> secondary-swatch: Theme.channel-b;
+    in-out property <float> brightness-percent: 90;
+    in-out property <float> speed: 1;
+    in property <string> fps-text: "0 FPS";
+    in-out property <string> profile-name: "";
+    in property <string> profile-summary: "";
+    in property <string> effect-description: "";
+    in property <string> preview-subtitle: "";
+    in property <string> status-text: "Ready";
+
+    // ----- State owned by the UI -----
+    in-out property <int> current-tab: 0; // 0 = Studio, 1 = Devices, 2 = Profiles
+    in-out property <int> hardware-filter: 0; // 0 = All, 1 = Mice, 2 = Keyboards, 3 = Other
+    in-out property <string> selected-effect: "rainbow";
+    in-out property <int> active-device-index: 0;
+
+    public function apply-theme(dark: bool) {
+        Theme.dark = dark;
+        Palette.color-scheme = dark ? ColorScheme.dark : ColorScheme.light;
+    }
+
+    // 12 hardware RGB preset swatches
+    property <[ColorPreset]> presets: [
+        { hex: "#D97757", color: #d97757 },
+        { hex: "#EF4444", color: #ef4444 },
+        { hex: "#F59E0B", color: #f59e0b },
+        { hex: "#EAB308", color: #eab308 },
+        { hex: "#22C55E", color: #22c55e },
+        { hex: "#14B8A6", color: #14b8a6 },
+        { hex: "#22D3EE", color: #22d3ee },
+        { hex: "#3B82F6", color: #3b82f6 },
+        { hex: "#9C87F5", color: #9c87f5 },
+        { hex: "#EC4899", color: #ec4899 },
+        { hex: "#FAF9F5", color: #faf9f5 },
+        { hex: "#000000", color: #000000 }
+    ];
+
+    // ----- Callbacks handled by Rust -----
+    callback theme-toggled(bool);
+    callback tab-changed(int);
+    callback select-device(int);
+    callback toggle-sync(bool);
+    callback toggle-eco-fps(bool);
+    callback hardware-filter-changed(int);
+    callback effect-clicked(string);
+    callback select-color-slot(bool);
+    callback swap-colors();
+    callback hue-changed(float);
+    callback color-changed(int, int, int);
+    callback preset-clicked(string);
+    callback hex-submitted(string);
+    callback brightness-changed(float);
+    callback speed-changed(float);
+    callback direction-toggled(bool);
+    callback paint-led(int);
+    callback fill-custom-leds();
+    callback clear-custom-leds();
+    callback rescan();
+    callback save-profile(string);
+    callback load-profile(int);
+    callback delete-profile(int);
+
+    VerticalLayout {
+        width: 100%;
+        height: 100%;
+        padding-left: 24px;
+        padding-right: 24px;
+        padding-top: 16px;
+        padding-bottom: 0px;
+        spacing: 14px;
+
+        // ===================== Floating Top Capsule Dock =====================
+        Rectangle {
+            height: 54px;
+            vertical-stretch: 0;
+            border-radius: 27px;
+            background: Theme.capsule;
+            border-width: 1px;
+            border-color: Theme.border;
+            cache-rendering-hint: true;
+
+            animate background, border-color {
+                duration: 140ms;
+                easing: ease-out;
+            }
+
+            HorizontalLayout {
+                padding-left: 12px;
+                padding-right: 10px;
+                spacing: 12px;
+
+                // Left: Brand mark + plain typographic telemetry
+                HorizontalLayout {
+                    horizontal-stretch: 1;
+                    alignment: start;
+                    spacing: 12px;
+
+                    Image {
+                        width: 126px;
+                        height: 26px;
+                        y: (parent.height - self.height) / 2;
+                        horizontal-stretch: 0;
+                        source: Theme.dark
+                            ? @image-url("../../../assets/logos/chromix-concept-1-aperture.svg")
+                            : @image-url("../../../assets/logos/chromix-concept-1-aperture-light.svg");
+                        image-fit: contain;
+                    }
+
+                    Text {
+                        text: root.fps-text;
+                        color: Theme.primary;
+                        font-size: 12px;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                    }
+
+                    Text {
+                        text: root.machine-label;
+                        color: Theme.muted-foreground;
+                        font-size: 12px;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                }
+
+                // Center: 3-tab capsule switcher with sliding indicator
+                MgCapsuleNav {
+                    y: (parent.height - self.height) / 2;
+                    active-tab <=> root.current-tab;
+                    tab-selected(t) => { root.tab-changed(t); }
+                }
+
+                // Right: Compact system & sync controls
+                HorizontalLayout {
+                    horizontal-stretch: 1;
+                    alignment: end;
+                    spacing: 8px;
+
+                    if root.is-laptop : MgButton {
+                        y: (parent.height - self.height) / 2;
+                        height: 34px;
+                        pill: true;
+                        label: root.eco-fps ? "Eco 30 Hz" : "60 Hz";
+                        clicked => {
+                            root.eco-fps = !root.eco-fps;
+                            root.toggle-eco-fps(root.eco-fps);
+                        }
+                    }
+
+                    MgButton {
+                        y: (parent.height - self.height) / 2;
+                        height: 34px;
+                        pill: true;
+                        label: Theme.dark ? "Light" : "Dark";
+                        clicked => {
+                            root.apply-theme(!Theme.dark);
+                            root.theme-toggled(Theme.dark);
+                        }
+                    }
+
+                    MgChip {
+                        y: (parent.height - self.height) / 2;
+                        label: "Sync all";
+                        active: root.sync-all;
+                        clicked => {
+                            root.sync-all = !root.sync-all;
+                            root.toggle-sync(root.sync-all);
+                        }
+                    }
+                }
+            }
+        }
+
+        // ===================== PAGE 0: Studio =====================
+        if root.current-tab == 0 : ScrollView {
+            vertical-stretch: 1;
+
+            VerticalLayout {
+                spacing: 14px;
+                alignment: start;
+                padding-right: 4px;
+                padding-bottom: 6px;
+
+                // Calm virtual preview notice (only when no writable hardware is attached)
+                if root.using-preview-devices : Rectangle {
+                    height: 38px;
+                    vertical-stretch: 0;
+                    border-radius: Theme.radius-md;
+                    background: Theme.status-warn-bg;
+                    border-width: 1px;
+                    border-color: Theme.status-warn-border;
+
+                    HorizontalLayout {
+                        padding-left: 14px;
+                        padding-right: 14px;
+                        spacing: 10px;
+
+                        Rectangle {
+                            width: 6px;
+                            height: 6px;
+                            y: (parent.height - self.height) / 2;
+                            horizontal-stretch: 0;
+                            border-radius: 3px;
+                            background: Theme.status-warn-text;
+                        }
+
+                        Text {
+                            text: "Preview mode";
+                            color: Theme.status-warn-text;
+                            font-size: 12px;
+                            font-weight: 600;
+                            vertical-alignment: center;
+                        }
+
+                        Text {
+                            horizontal-stretch: 1;
+                            text: root.preview-notice;
+                            color: Theme.status-warn-text;
+                            font-size: 12px;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+                    }
+                }
+
+                // Hero LED Stage (Hardware Orb for 1-LED, Diffused Array for multi-LED)
+                MgLedStage {
+                    colors: root.led-colors;
+                    custom-mode: root.selected-effect == "custom";
+                    device-name: root.active-device-index >= 0 && root.active-device-index < root.devices.length
+                        ? root.devices[root.active-device-index].name
+                        : "";
+                    mode-label: root.active-device-index >= 0 && root.active-device-index < root.devices.length
+                        ? root.devices[root.active-device-index].effect_label
+                        : "";
+                    subtitle: root.preview-subtitle;
+                    paint-led(idx) => { root.paint-led(idx); }
+                    fill-all => { root.fill-custom-leds(); }
+                    clear-all => { root.clear-custom-leds(); }
+                }
+
+                // Tactile Device Dock beneath the stage
+                HorizontalLayout {
+                    height: 46px;
+                    vertical-stretch: 0;
+                    spacing: 10px;
+
+                    for d[idx] in root.devices : Rectangle {
+                        horizontal-stretch: 1;
+                        height: 46px;
+                        border-radius: 23px;
+                        background: d.selected
+                            ? Theme.capsule
+                            : (dock-touch.has-hover ? Theme.secondary-hover : Theme.surface);
+                        border-width: d.selected ? 2px : 1px;
+                        border-color: d.selected ? Theme.primary : Theme.border;
+
+                        animate background, border-color {
+                            duration: 140ms;
+                            easing: cubic-bezier(0.23, 1, 0.32, 1);
+                        }
+
+                        HorizontalLayout {
+                            padding-left: 16px;
+                            padding-right: 16px;
+                            spacing: 10px;
+
+                            Rectangle {
+                                width: 10px;
+                                height: 10px;
+                                y: (parent.height - self.height) / 2;
+                                horizontal-stretch: 0;
+                                border-radius: 5px;
+                                background: d.accent_color;
+                            }
+
+                            Text {
+                                horizontal-stretch: 1;
+                                text: d.name;
+                                color: Theme.card-foreground;
+                                font-size: 13px;
+                                font-weight: d.selected ? 700 : 500;
+                                vertical-alignment: center;
+                                overflow: elide;
+                            }
+
+                            Text {
+                                text: d.effect_label;
+                                color: d.selected ? Theme.primary : Theme.muted-foreground;
+                                font-size: 12px;
+                                font-weight: 600;
+                                vertical-alignment: center;
+                            }
+                        }
+
+                        dock-touch := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => {
+                                root.active-device-index = idx;
+                                root.select-device(idx);
+                            }
+                        }
+                    }
+                }
+
+                // Cohesive Precision Surface (Mode Rail + Hairline + Two-Column Deck)
+                Rectangle {
+                    vertical-stretch: 0;
+                    border-radius: Theme.radius-lg;
+                    background: Theme.surface;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    cache-rendering-hint: true;
+
+                    animate background, border-color {
+                        duration: 140ms;
+                        easing: ease-out;
+                    }
+
+                    VerticalLayout {
+                        padding: 20px;
+                        spacing: 18px;
+
+                        // Mode Rail
+                        VerticalLayout {
+                            spacing: 10px;
+
+                            HorizontalLayout {
+                                height: 20px;
+                                spacing: 12px;
+
+                                Text {
+                                    text: "Mode";
+                                    color: Theme.card-foreground;
+                                    font-size: 14px;
+                                    font-weight: 600;
+                                    vertical-alignment: center;
+                                }
+
+                                Rectangle {
+                                    horizontal-stretch: 1;
+                                    background: transparent;
+                                }
+
+                                Text {
+                                    text: root.effect-description;
+                                    color: Theme.muted-foreground;
+                                    font-size: 12px;
+                                    vertical-alignment: center;
+                                    overflow: elide;
+                                }
+                            }
+
+                            HorizontalLayout {
+                                height: 34px;
+                                spacing: 8px;
+                                alignment: start;
+
+                                MgChip {
+                                    label: "Solid";
+                                    active: root.selected-effect == "solid";
+                                    clicked => { root.effect-clicked("solid"); }
+                                }
+                                if root.device-per-led : MgChip {
+                                    label: "Gradient";
+                                    active: root.selected-effect == "gradient";
+                                    clicked => { root.effect-clicked("gradient"); }
+                                }
+                                MgChip {
+                                    label: "Breathing";
+                                    active: root.selected-effect == "breathing";
+                                    clicked => { root.effect-clicked("breathing"); }
+                                }
+                                if root.device-per-led : MgChip {
+                                    label: "Rainbow";
+                                    active: root.selected-effect == "rainbow";
+                                    clicked => { root.effect-clicked("rainbow"); }
+                                }
+                                if root.device-per-led : MgChip {
+                                    label: "Wave";
+                                    active: root.selected-effect == "wave";
+                                    clicked => { root.effect-clicked("wave"); }
+                                }
+                                if root.device-per-led : MgChip {
+                                    label: "Comet";
+                                    active: root.selected-effect == "comet";
+                                    clicked => { root.effect-clicked("comet"); }
+                                }
+                                MgChip {
+                                    label: "Spectrum";
+                                    active: root.selected-effect == "spectrum";
+                                    clicked => { root.effect-clicked("spectrum"); }
+                                }
+                                if root.device-per-led : MgChip {
+                                    label: "Custom LEDs";
+                                    active: root.selected-effect == "custom";
+                                    clicked => { root.effect-clicked("custom"); }
+                                }
+                            }
+                        }
+
+                        // Horizontal hairline divider
+                        Rectangle {
+                            height: 1px;
+                            background: Theme.hairline;
+                        }
+
+                        // Two-Column Precision Deck
+                        HorizontalLayout {
+                            spacing: 24px;
+
+                            // Left Column (3): Color
+                            VerticalLayout {
+                                horizontal-stretch: 3;
+                                spacing: 14px;
+                                alignment: start;
+
+                                HorizontalLayout {
+                                    height: 20px;
+                                    spacing: 8px;
+
+                                    Text {
+                                        text: "Color";
+                                        color: Theme.card-foreground;
+                                        font-size: 14px;
+                                        font-weight: 600;
+                                        vertical-alignment: center;
+                                    }
+
+                                    if root.selected-effect == "rainbow" || root.selected-effect == "spectrum" : Text {
+                                        text: "Picking a color switches to Solid";
+                                        color: Theme.muted-foreground;
+                                        font-size: 11px;
+                                        vertical-alignment: center;
+                                        overflow: elide;
+                                    }
+
+                                    Rectangle {
+                                        horizontal-stretch: 1;
+                                        background: transparent;
+                                    }
+
+                                    Rectangle {
+                                        width: 16px;
+                                        height: 16px;
+                                        y: (parent.height - self.height) / 2;
+                                        horizontal-stretch: 0;
+                                        border-radius: 5px;
+                                        background: root.editing-secondary ? root.secondary-swatch : root.primary-swatch;
+                                        border-width: 1px;
+                                        border-color: Theme.border;
+                                    }
+
+                                    Text {
+                                        text: root.hex-text;
+                                        color: Theme.muted-foreground;
+                                        font-size: 12px;
+                                        font-weight: 600;
+                                        vertical-alignment: center;
+                                    }
+                                }
+
+                                // Primary / Secondary slot capsules + Swap
+                                if root.device-supports-secondary : HorizontalLayout {
+                                    height: 38px;
+                                    spacing: 8px;
+
+                                    MgColorSlot {
+                                        label: "Primary";
+                                        swatch: root.primary-swatch;
+                                        active: !root.editing-secondary;
+                                        clicked => {
+                                            root.editing-secondary = false;
+                                            root.select-color-slot(false);
+                                        }
+                                    }
+
+                                    MgColorSlot {
+                                        label: "Secondary";
+                                        swatch: root.secondary-swatch;
+                                        active: root.editing-secondary;
+                                        clicked => {
+                                            root.editing-secondary = true;
+                                            root.select-color-slot(true);
+                                        }
+                                    }
+
+                                    MgButton {
+                                        label: "Swap";
+                                        height: 38px;
+                                        pill: true;
+                                        clicked => { root.swap-colors(); }
+                                    }
+                                }
+
+                                // 12 tactile preset color swatches
+                                HorizontalLayout {
+                                    height: 28px;
+                                    spacing: 8px;
+
+                                    for preset in root.presets : Rectangle {
+                                        horizontal-stretch: 1;
+                                        height: 28px;
+                                        border-radius: 9px;
+                                        background: preset.color;
+                                        border-width: (root.hex-text == preset.hex || preset-touch.has-hover) ? 2px : 1px;
+                                        border-color: root.hex-text == preset.hex
+                                            ? Theme.card-foreground
+                                            : (preset-touch.has-hover ? Theme.ring : Theme.border);
+
+                                        animate border-color {
+                                            duration: 120ms;
+                                            easing: ease-out;
+                                        }
+
+                                        preset-touch := TouchArea {
+                                            mouse-cursor: pointer;
+                                            clicked => { root.preset-clicked(preset.hex); }
+                                        }
+                                    }
+                                }
+
+                                // Full-spectrum rainbow Hue fader
+                                HorizontalLayout {
+                                    height: 28px;
+                                    spacing: 12px;
+
+                                    Text {
+                                        width: 38px;
+                                        text: "Hue";
+                                        color: Theme.muted-foreground;
+                                        font-size: 12px;
+                                        font-weight: 500;
+                                        vertical-alignment: center;
+                                    }
+
+                                    MgHueFader {
+                                        horizontal-stretch: 1;
+                                        value <=> root.hue-deg;
+                                        indicator-color: root.editing-secondary
+                                            ? root.secondary-swatch
+                                            : root.primary-swatch;
+                                        changed(v) => { root.hue-changed(v); }
+                                    }
+
+                                    Text {
+                                        width: 38px;
+                                        text: "\{round(root.hue-deg)}°";
+                                        color: Theme.muted-foreground;
+                                        font-size: 12px;
+                                        horizontal-alignment: right;
+                                        vertical-alignment: center;
+                                    }
+                                }
+
+                                // R / G / B precision channel faders
+                                VerticalLayout {
+                                    spacing: 6px;
+
+                                    HorizontalLayout {
+                                        height: 28px;
+                                        spacing: 12px;
+
+                                        Text {
+                                            width: 38px;
+                                            text: "Red";
+                                            color: Theme.channel-r;
+                                            font-size: 12px;
+                                            font-weight: 600;
+                                            vertical-alignment: center;
+                                        }
+
+                                        MgFader {
+                                            horizontal-stretch: 1;
+                                            minimum: 0;
+                                            maximum: 255;
+                                            step: 1;
+                                            fill-color: Theme.channel-r;
+                                            value <=> root.r-channel;
+                                            changed(v) => {
+                                                root.color-changed(round(v), round(root.g-channel), round(root.b-channel));
+                                            }
+                                        }
+
+                                        Text {
+                                            width: 38px;
+                                            text: "\{round(root.r-channel)}";
+                                            color: Theme.muted-foreground;
+                                            font-size: 12px;
+                                            horizontal-alignment: right;
+                                            vertical-alignment: center;
+                                        }
+                                    }
+
+                                    HorizontalLayout {
+                                        height: 28px;
+                                        spacing: 12px;
+
+                                        Text {
+                                            width: 38px;
+                                            text: "Green";
+                                            color: Theme.channel-g;
+                                            font-size: 12px;
+                                            font-weight: 600;
+                                            vertical-alignment: center;
+                                        }
+
+                                        MgFader {
+                                            horizontal-stretch: 1;
+                                            minimum: 0;
+                                            maximum: 255;
+                                            step: 1;
+                                            fill-color: Theme.channel-g;
+                                            value <=> root.g-channel;
+                                            changed(v) => {
+                                                root.color-changed(round(root.r-channel), round(v), round(root.b-channel));
+                                            }
+                                        }
+
+                                        Text {
+                                            width: 38px;
+                                            text: "\{round(root.g-channel)}";
+                                            color: Theme.muted-foreground;
+                                            font-size: 12px;
+                                            horizontal-alignment: right;
+                                            vertical-alignment: center;
+                                        }
+                                    }
+
+                                    HorizontalLayout {
+                                        height: 28px;
+                                        spacing: 12px;
+
+                                        Text {
+                                            width: 38px;
+                                            text: "Blue";
+                                            color: Theme.channel-b;
+                                            font-size: 12px;
+                                            font-weight: 600;
+                                            vertical-alignment: center;
+                                        }
+
+                                        MgFader {
+                                            horizontal-stretch: 1;
+                                            minimum: 0;
+                                            maximum: 255;
+                                            step: 1;
+                                            fill-color: Theme.channel-b;
+                                            value <=> root.b-channel;
+                                            changed(v) => {
+                                                root.color-changed(round(root.r-channel), round(root.g-channel), round(v));
+                                            }
+                                        }
+
+                                        Text {
+                                            width: 38px;
+                                            text: "\{round(root.b-channel)}";
+                                            color: Theme.muted-foreground;
+                                            font-size: 12px;
+                                            horizontal-alignment: right;
+                                            vertical-alignment: center;
+                                        }
+                                    }
+                                }
+
+                                // Hex input + single focal Apply action
+                                HorizontalLayout {
+                                    height: 36px;
+                                    spacing: 10px;
+
+                                    Text {
+                                        width: 38px;
+                                        text: "Hex";
+                                        color: Theme.muted-foreground;
+                                        font-size: 12px;
+                                        font-weight: 500;
+                                        vertical-alignment: center;
+                                    }
+
+                                    hex-input := LineEdit {
+                                        width: 124px;
+                                        height: 36px;
+                                        horizontal-stretch: 0;
+                                        text <=> root.hex-text;
+                                        placeholder-text: "#RRGGBB";
+                                        accepted(t) => {
+                                            root.hex-submitted(t);
+                                        }
+                                    }
+
+                                    MgButton {
+                                        label: "Apply";
+                                        primary: true;
+                                        height: 36px;
+                                        clicked => { root.hex-submitted(hex-input.text); }
+                                    }
+
+                                    Rectangle {
+                                        horizontal-stretch: 1;
+                                        background: transparent;
+                                    }
+                                }
+                            }
+
+                            // Vertical 1px hairline divider
+                            Rectangle {
+                                width: 1px;
+                                background: Theme.hairline;
+                            }
+
+                            // Right Column (2): Motion
+                            VerticalLayout {
+                                horizontal-stretch: 2;
+                                spacing: 18px;
+                                alignment: start;
+
+                                Text {
+                                    text: "Motion";
+                                    color: Theme.card-foreground;
+                                    font-size: 14px;
+                                    font-weight: 600;
+                                }
+
+                                VerticalLayout {
+                                    spacing: 6px;
+
+                                    HorizontalLayout {
+                                        Text {
+                                            text: "Brightness";
+                                            color: Theme.foreground;
+                                            font-size: 13px;
+                                            font-weight: 500;
+                                        }
+
+                                        Rectangle {
+                                            horizontal-stretch: 1;
+                                            background: transparent;
+                                        }
+
+                                        Text {
+                                            text: "\{round(root.brightness-percent)}%";
+                                            color: Theme.card-foreground;
+                                            font-size: 13px;
+                                            font-weight: 600;
+                                        }
+                                    }
+
+                                    MgFader {
+                                        minimum: 0;
+                                        maximum: 100;
+                                        step: 1;
+                                        value <=> root.brightness-percent;
+                                        changed(v) => { root.brightness-changed(v / 100.0); }
+                                    }
+                                }
+
+                                VerticalLayout {
+                                    spacing: 6px;
+
+                                    HorizontalLayout {
+                                        Text {
+                                            text: "Speed";
+                                            color: Theme.foreground;
+                                            font-size: 13px;
+                                            font-weight: 500;
+                                        }
+
+                                        Rectangle {
+                                            horizontal-stretch: 1;
+                                            background: transparent;
+                                        }
+
+                                        Text {
+                                            text: "\{round(root.speed * 100) / 100}x";
+                                            color: Theme.card-foreground;
+                                            font-size: 13px;
+                                            font-weight: 600;
+                                        }
+                                    }
+
+                                    MgFader {
+                                        minimum: 0.2;
+                                        maximum: 3.0;
+                                        step: 0.05;
+                                        value <=> root.speed;
+                                        changed(v) => { root.speed-changed(v); }
+                                    }
+                                }
+
+                                if root.device-supports-direction : VerticalLayout {
+                                    spacing: 8px;
+
+                                    Text {
+                                        text: "Direction";
+                                        color: Theme.foreground;
+                                        font-size: 13px;
+                                        font-weight: 500;
+                                    }
+
+                                    HorizontalLayout {
+                                        height: 34px;
+                                        spacing: 8px;
+                                        alignment: start;
+
+                                        MgChip {
+                                            label: "Forward";
+                                            active: !root.reverse-direction;
+                                            clicked => {
+                                                root.reverse-direction = false;
+                                                root.direction-toggled(false);
+                                            }
+                                        }
+
+                                        MgChip {
+                                            label: "Reverse";
+                                            active: root.reverse-direction;
+                                            clicked => {
+                                                root.reverse-direction = true;
+                                                root.direction-toggled(true);
+                                            }
+                                        }
+                                    }
+                                }
+
+                                Rectangle {
+                                    height: 1px;
+                                    background: Theme.hairline;
+                                }
+
+                                Text {
+                                    text: root.sync-all
+                                        ? "All connected devices follow one synchronized phase clock."
+                                        : "Adjustments apply independently to the active device.";
+                                    color: Theme.muted-foreground;
+                                    font-size: 12px;
+                                    wrap: word-wrap;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // ===================== PAGE 1: Devices =====================
+        if root.current-tab == 1 : VerticalLayout {
+            vertical-stretch: 1;
+            spacing: 14px;
+
+            // Top row: Controllable devices
+            HorizontalLayout {
+                height: 68px;
+                vertical-stretch: 0;
+                spacing: 12px;
+
+                for d[idx] in root.devices : Rectangle {
+                    horizontal-stretch: 1;
+                    height: 68px;
+                    border-radius: Theme.radius-lg;
+                    background: d.selected ? Theme.capsule : Theme.surface;
+                    border-width: d.selected ? 2px : 1px;
+                    border-color: d.selected ? Theme.primary : Theme.border;
+
+                    animate background, border-color {
+                        duration: 140ms;
+                        easing: cubic-bezier(0.23, 1, 0.32, 1);
+                    }
+
+                    HorizontalLayout {
+                        padding-left: 18px;
+                        padding-right: 16px;
+                        spacing: 12px;
+
+                        Rectangle {
+                            width: 10px;
+                            height: 10px;
+                            y: (parent.height - self.height) / 2;
+                            horizontal-stretch: 0;
+                            border-radius: 5px;
+                            background: d.accent_color;
+                        }
+
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            alignment: center;
+                            spacing: 2px;
+
+                            Text {
+                                text: d.name;
+                                color: Theme.card-foreground;
+                                font-size: 14px;
+                                font-weight: 600;
+                                overflow: elide;
+                            }
+
+                            Text {
+                                text: d.effect_label;
+                                color: Theme.muted-foreground;
+                                font-size: 12px;
+                                overflow: elide;
+                            }
+                        }
+
+                        MgButton {
+                            label: "Customize";
+                            primary: d.selected;
+                            pill: true;
+                            height: 34px;
+                            y: (parent.height - self.height) / 2;
+                            clicked => {
+                                root.active-device-index = idx;
+                                root.select-device(idx);
+                                root.current-tab = 0;
+                                root.tab-changed(0);
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Connected devices hairline-separated table
+            Rectangle {
+                vertical-stretch: 1;
+                border-radius: Theme.radius-lg;
+                background: Theme.surface;
+                border-width: 1px;
+                border-color: Theme.border;
+
+                VerticalLayout {
+                    padding: 18px;
+                    spacing: 12px;
+
+                    HorizontalLayout {
+                        height: 34px;
+                        vertical-stretch: 0;
+                        spacing: 8px;
+
+                        Text {
+                            text: "Connected devices";
+                            color: Theme.card-foreground;
+                            font-size: 14px;
+                            font-weight: 600;
+                            vertical-alignment: center;
+                        }
+
+                        Rectangle {
+                            width: 8px;
+                            background: transparent;
+                        }
+
+                        MgChip {
+                            label: "All";
+                            active: root.hardware-filter == 0;
+                            clicked => {
+                                root.hardware-filter = 0;
+                                root.hardware-filter-changed(0);
+                            }
+                        }
+
+                        MgChip {
+                            label: "Mice";
+                            active: root.hardware-filter == 1;
+                            clicked => {
+                                root.hardware-filter = 1;
+                                root.hardware-filter-changed(1);
+                            }
+                        }
+
+                        MgChip {
+                            label: "Keyboards";
+                            active: root.hardware-filter == 2;
+                            clicked => {
+                                root.hardware-filter = 2;
+                                root.hardware-filter-changed(2);
+                            }
+                        }
+
+                        MgChip {
+                            label: "Other";
+                            active: root.hardware-filter == 3;
+                            clicked => {
+                                root.hardware-filter = 3;
+                                root.hardware-filter-changed(3);
+                            }
+                        }
+
+                        Rectangle {
+                            horizontal-stretch: 1;
+                            background: transparent;
+                        }
+
+                        Text {
+                            text: root.hardware-note;
+                            color: Theme.muted-foreground;
+                            font-size: 12px;
+                            vertical-alignment: center;
+                        }
+
+                        MgButton {
+                            label: "Scan";
+                            height: 34px;
+                            pill: true;
+                            clicked => { root.rescan(); }
+                        }
+                    }
+
+                    Rectangle {
+                        height: 1px;
+                        background: Theme.hairline;
+                    }
+
+                    if root.hardware-empty : Text {
+                        text: "No devices found in this category.";
+                        color: Theme.muted-foreground;
+                        font-size: 13px;
+                    }
+
+                    if !root.hardware-empty : ScrollView {
+                        vertical-stretch: 1;
+
+                        VerticalLayout {
+                            spacing: 0px;
+                            alignment: start;
+                            padding-right: 6px;
+
+                            for h[h-idx] in root.hardware : VerticalLayout {
+                                spacing: 0px;
+
+                                if h-idx > 0 : Rectangle {
+                                    height: 1px;
+                                    background: Theme.hairline;
+                                }
+
+                                HorizontalLayout {
+                                    height: 44px;
+                                    padding-left: 4px;
+                                    padding-right: 8px;
+                                    spacing: 16px;
+
+                                    Text {
+                                        width: 88px;
+                                        text: h.category;
+                                        color: Theme.muted-foreground;
+                                        font-size: 12px;
+                                        font-weight: 500;
+                                        vertical-alignment: center;
+                                    }
+
+                                    Text {
+                                        horizontal-stretch: 1;
+                                        text: h.name;
+                                        color: Theme.card-foreground;
+                                        font-size: 13px;
+                                        font-weight: 500;
+                                        vertical-alignment: center;
+                                        overflow: elide;
+                                    }
+
+                                    Text {
+                                        text: h.status;
+                                        color: h.controllable ? Theme.primary : Theme.muted-foreground;
+                                        font-size: 12px;
+                                        font-weight: h.controllable ? 600 : 400;
+                                        horizontal-alignment: right;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Quiet single-line conflict check footer strip
+            Rectangle {
+                height: 38px;
+                vertical-stretch: 0;
+                border-radius: Theme.radius-md;
+                background: root.conflicts-ok ? Theme.status-ok-bg : Theme.status-warn-bg;
+                border-width: 1px;
+                border-color: root.conflicts-ok ? Theme.status-ok-border : Theme.status-warn-border;
+
+                HorizontalLayout {
+                    padding-left: 14px;
+                    padding-right: 14px;
+                    spacing: 10px;
+
+                    Rectangle {
+                        width: 6px;
+                        height: 6px;
+                        y: (parent.height - self.height) / 2;
+                        horizontal-stretch: 0;
+                        border-radius: 3px;
+                        background: root.conflicts-ok ? Theme.status-ok-text : Theme.status-warn-text;
+                    }
+
+                    Text {
+                        horizontal-stretch: 1;
+                        text: root.conflict-text;
+                        color: root.conflicts-ok ? Theme.status-ok-text : Theme.status-warn-text;
+                        font-size: 12px;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                }
+            }
+        }
+
+        // ===================== PAGE 2: Profiles =====================
+        if root.current-tab == 2 : VerticalLayout {
+            vertical-stretch: 1;
+            spacing: 14px;
+
+            // Floating capsule save bar
+            Rectangle {
+                height: 60px;
+                vertical-stretch: 0;
+                border-radius: 30px;
+                background: Theme.capsule;
+                border-width: 1px;
+                border-color: Theme.border;
+
+                HorizontalLayout {
+                    padding-left: 16px;
+                    padding-right: 12px;
+                    spacing: 14px;
+
+                    profile-input := LineEdit {
+                        width: 280px;
+                        height: 36px;
+                        y: (parent.height - self.height) / 2;
+                        horizontal-stretch: 0;
+                        text <=> root.profile-name;
+                        placeholder-text: "Profile name (e.g. Warm Focus)";
+                        accepted(t) => {
+                            root.save-profile(t);
+                        }
+                    }
+
+                    Text {
+                        horizontal-stretch: 1;
+                        text: root.profile-summary;
+                        color: Theme.muted-foreground;
+                        font-size: 12px;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+
+                    MgButton {
+                        label: "Save profile";
+                        primary: true;
+                        pill: true;
+                        height: 36px;
+                        y: (parent.height - self.height) / 2;
+                        clicked => { root.save-profile(profile-input.text); }
+                    }
+                }
+            }
+
+            // Saved profiles hairline list
+            Rectangle {
+                vertical-stretch: 1;
+                border-radius: Theme.radius-lg;
+                background: Theme.surface;
+                border-width: 1px;
+                border-color: Theme.border;
+
+                VerticalLayout {
+                    padding: 18px;
+                    spacing: 12px;
+
+                    HorizontalLayout {
+                        height: 22px;
+                        vertical-stretch: 0;
+
+                        Text {
+                            text: "Saved profiles";
+                            color: Theme.card-foreground;
+                            font-size: 14px;
+                            font-weight: 600;
+                            vertical-alignment: center;
+                        }
+
+                        Rectangle {
+                            horizontal-stretch: 1;
+                            background: transparent;
+                        }
+
+                        Text {
+                            text: root.profiles-note;
+                            color: Theme.muted-foreground;
+                            font-size: 12px;
+                            vertical-alignment: center;
+                        }
+                    }
+
+                    Rectangle {
+                        height: 1px;
+                        background: Theme.hairline;
+                    }
+
+                    if root.profiles-empty : Text {
+                        text: "No saved profiles yet. Tune your lighting in Studio, then save a snapshot above.";
+                        color: Theme.muted-foreground;
+                        font-size: 13px;
+                    }
+
+                    if !root.profiles-empty : ScrollView {
+                        vertical-stretch: 1;
+
+                        VerticalLayout {
+                            spacing: 0px;
+                            alignment: start;
+                            padding-right: 6px;
+
+                            for p[p-idx] in root.profiles : VerticalLayout {
+                                spacing: 0px;
+
+                                if p-idx > 0 : Rectangle {
+                                    height: 1px;
+                                    background: Theme.hairline;
+                                }
+
+                                HorizontalLayout {
+                                    height: 54px;
+                                    padding-left: 4px;
+                                    padding-right: 4px;
+                                    spacing: 14px;
+
+                                    // Dual primary + secondary color dots
+                                    Rectangle {
+                                        width: 26px;
+                                        height: 14px;
+                                        y: (parent.height - self.height) / 2;
+                                        horizontal-stretch: 0;
+                                        background: transparent;
+
+                                        Rectangle {
+                                            x: 0px;
+                                            y: 0px;
+                                            width: 14px;
+                                            height: 14px;
+                                            border-radius: 7px;
+                                            background: p.primary_color;
+                                            border-width: 1px;
+                                            border-color: Theme.border;
+                                        }
+
+                                        Rectangle {
+                                            x: 11px;
+                                            y: 0px;
+                                            width: 14px;
+                                            height: 14px;
+                                            border-radius: 7px;
+                                            background: p.secondary_color;
+                                            border-width: 1px;
+                                            border-color: Theme.border;
+                                        }
+                                    }
+
+                                    VerticalLayout {
+                                        horizontal-stretch: 1;
+                                        alignment: center;
+                                        spacing: 2px;
+
+                                        Text {
+                                            text: p.name;
+                                            color: Theme.card-foreground;
+                                            font-size: 14px;
+                                            font-weight: 600;
+                                            overflow: elide;
+                                        }
+
+                                        Text {
+                                            text: p.detail;
+                                            color: Theme.muted-foreground;
+                                            font-size: 12px;
+                                            overflow: elide;
+                                        }
+                                    }
+
+                                    MgButton {
+                                        label: "Apply";
+                                        height: 32px;
+                                        pill: true;
+                                        y: (parent.height - self.height) / 2;
+                                        clicked => { root.load-profile(p.index); }
+                                    }
+
+                                    MgButton {
+                                        label: "Delete";
+                                        danger: true;
+                                        height: 32px;
+                                        pill: true;
+                                        y: (parent.height - self.height) / 2;
+                                        clicked => { root.delete-profile(p.index); }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // ===================== Minimal Bottom Status Line =====================
+        VerticalLayout {
+            height: 26px;
+            vertical-stretch: 0;
+            spacing: 0px;
+
+            Rectangle {
+                height: 1px;
+                background: Theme.hairline;
+            }
+
+            HorizontalLayout {
+                height: 25px;
+                spacing: 12px;
+
+                Text {
+                    horizontal-stretch: 1;
+                    text: root.status-text;
+                    color: Theme.muted-foreground;
+                    font-size: 11px;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+
+                Text {
+                    text: root.plugins-note;
+                    color: Theme.muted-foreground;
+                    font-size: 11px;
+                    horizontal-alignment: right;
+                    vertical-alignment: center;
+                }
+            }
+        }
+    }
+}

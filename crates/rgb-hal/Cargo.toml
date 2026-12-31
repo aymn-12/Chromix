@@ -1,0 +1,16 @@
+[package]
+name = "rgb-hal"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+rgb-core.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+hidapi.workspace = true
+rusb.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows.workspace = true

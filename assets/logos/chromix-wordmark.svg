@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 120" width="560" height="120" role="img" aria-label="Chromix Wordmark Logo">
+  <!-- Typographic wordmark with geometric X replaced by a mixing RGB/prism cross -->
+  <text x="24" y="82"
+        font-family="Outfit, 'Segoe UI', Inter, system-ui, sans-serif"
+        font-size="76"
+        font-weight="800"
+        letter-spacing="-2"
+        fill="#FAF9F5">Chromi</text>
+
+  <!-- Stylized X: two intersecting optical beams mixing into one core -->
+  <g transform="translate(306, 28)">
+    <line x1="6" y1="6" x2="54" y2="54" stroke="#D97757" stroke-width="15" stroke-linecap="round"/>
+    <line x1="54" y1="6" x2="6" y2="54" stroke="#9C87F5" stroke-width="15" stroke-linecap="round"/>
+    <circle cx="30" cy="30" r="8.5" fill="#FAF9F5"/>
+  </g>
+</svg>

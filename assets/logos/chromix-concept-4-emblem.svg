@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="Chromix — Tri-Arc C+X Optical Emblem">
+  <!-- 3 precision-cut 86deg arc segments forming a unified C housing -->
+  <!-- Top arc: Terracotta -->
+  <path d="M 71.36 55.5 A 92 92 0 0 1 196.37 66.44 L 169.62 90.53 A 56 56 0 0 0 93.52 83.87 Z" fill="#D97757"/>
+  <!-- Left spine arc: Emerald -->
+  <path d="M 60.72 190.74 A 92 92 0 0 1 60.72 65.26 L 87.04 89.81 A 56 56 0 0 0 87.04 166.19 Z" fill="#34D399"/>
+  <!-- Bottom arc: Lavender -->
+  <path d="M 196.37 189.56 A 92 92 0 0 1 71.36 200.5 L 93.52 172.13 A 56 56 0 0 0 169.62 165.47 Z" fill="#9C87F5"/>
+
+  <!-- Precision woven X spark nested cleanly in the mouth of the C -->
+  <!-- Under-diagonal split with exact parallel negative-space crossing gap -->
+  <path d="M 176 92 H 196 L 171 122 L 161 110 Z" fill="#FAF9F5"/>
+  <path d="M 141 134 L 151 146 L 136 164 H 116 Z" fill="#FAF9F5"/>
+  <!-- Over-diagonal -->
+  <path d="M 116 92 H 136 L 196 164 H 176 Z" fill="#FAF9F5"/>
+</svg>

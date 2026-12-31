@@ -1,0 +1,73 @@
+// Claude matte design tokens (Light + Dark) for Unified RGB Controller.
+// Zero raw hex values belong inside UI components except the hardware preset
+// swatches and the 6-stop hue spectrum gradient.
+
+export global Theme {
+    in-out property <bool> dark: true;
+
+    // Tier 1 & 2: Core matte surfaces & typography
+    out property <color> background: dark ? #262624 : #faf9f5;
+    out property <color> foreground: dark ? #f1f1ef : #3d3929;
+    out property <color> surface: dark ? #2c2c2b : #f5f4ef;
+    out property <color> card: dark ? #2c2c2b : #f5f4ef;
+    out property <color> card-foreground: dark ? #faf9f5 : #141413;
+    out property <color> capsule: dark ? #1f1e1d : #ffffff;
+    out property <color> popover: dark ? #1f1e1d : #ffffff;
+    out property <color> popover-foreground: dark ? #f1f1ef : #141413;
+    out property <color> elevated: dark ? #30302e : #ffffff;
+
+    // Focal terracotta accent
+    out property <color> primary: dark ? #d97757 : #c96442;
+    out property <color> focal: dark ? #d97757 : #c96442;
+    out property <color> primary-hover: dark ? #e28668 : #b85636;
+    out property <color> primary-pressed: dark ? #c46546 : #a0492c;
+    out property <color> primary-foreground: dark ? #141413 : #ffffff;
+
+    // Tactile neutral fills
+    out property <color> secondary: dark ? #343431 : #e9e6dc;
+    out property <color> secondary-hover: dark ? #3e3e3a : #dfdacf;
+    out property <color> secondary-foreground: dark ? #f1f1ef : #535146;
+    out property <color> muted: dark ? #1b1b19 : #ede9de;
+    out property <color> muted-foreground: dark ? #b7b5a9 : #6e6d68;
+
+    // Destructive actions
+    out property <color> destructive: dark ? #ef4444 : #141413;
+    out property <color> destructive-foreground: #ffffff;
+
+    // Borders, hairlines & focus rings
+    out property <color> border: dark ? #3e3e38 : #dad9d4;
+    out property <color> hairline: dark ? #3e3e38 : #dad9d4;
+    out property <color> input: dark ? #52514a : #b4b2a7;
+    out property <color> ring: dark ? #d97757 : #c96442;
+
+    // Dedicated obsidian hardware stage (always dark so LEDs read accurately)
+    out property <color> stage: dark ? #141413 : #1a1917;
+    out property <color> stage-housing: dark ? #1b1b19 : #22211e;
+    out property <color> stage-border: dark ? #3e3e38 : #2c2c29;
+    out property <color> stage-cell-border: dark ? #262624 : #2c2c29;
+    out property <color> stage-foreground: #faf9f5;
+    out property <color> stage-muted: #b7b5a9;
+    out property <color> stage-control-bg: #262624;
+    out property <color> stage-control-hover: #343431;
+    out property <color> stage-highlight: #ffffff22;
+
+    // Semantic status indicators
+    out property <color> status-ok-bg: dark ? #1d2b24 : #e8f3ec;
+    out property <color> status-ok-border: dark ? #2f5942 : #a7d4b9;
+    out property <color> status-ok-text: dark ? #9ae6b4 : #1f5c3a;
+
+    out property <color> status-warn-bg: dark ? #2f2318 : #f9eee3;
+    out property <color> status-warn-border: dark ? #7c4a26 : #e4bc99;
+    out property <color> status-warn-text: dark ? #f6ad7b : #8a4218;
+
+    // RGB channel fader accents
+    out property <color> channel-r: dark ? #f87171 : #c94a38;
+    out property <color> channel-g: dark ? #6ee7b7 : #2f7d57;
+    out property <color> channel-b: dark ? #9c87f5 : #5e4db2;
+
+    // Concentric radii
+    out property <length> radius-sm: 10px;
+    out property <length> radius-md: 14px;
+    out property <length> radius-lg: 18px;
+    out property <length> radius-pill: 999px;
+}

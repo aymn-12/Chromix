@@ -1,0 +1,25 @@
+# Bacon background checker configuration for Unified RGB Controller.
+# Install once:  cargo install --locked bacon
+# Run:           bacon          (default: workspace check)
+# Switch jobs:   press 'c' (clippy), 't' (test), 'k' (check)
+
+default_job = "check"
+env.CARGO_TERM_COLOR = "always"
+env.RUST_BACKTRACE = "1"
+
+[jobs.check]
+command = ["cargo", "check", "--workspace", "--all-targets"]
+need_stdout = false
+
+[jobs.clippy]
+command = ["cargo", "clippy", "--workspace", "--all-targets", "--", "-D", "warnings"]
+need_stdout = false
+
+[jobs.test]
+command = ["cargo", "test", "--workspace"]
+need_stdout = true
+
+[keybindings]
+k = "job:check"
+c = "job:clippy"
+t = "job:test"

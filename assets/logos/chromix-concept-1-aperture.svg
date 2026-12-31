@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 580 120" width="580" height="120" role="img" aria-label="Chromix — Tri-Aperture Wordmark">
+  <!-- Pure custom vector letterforms: C H R [Aperture O] M I X -->
+  <!-- C -->
+  <path d="M 89.7 33.2 A 40 40 0 1 0 89.7 86.8 L 78.6 76.7 A 25 25 0 1 1 78.6 43.3 Z" fill="#FAF9F5"/>
+  <!-- H -->
+  <path d="M 104 20 H 119 V 52.5 H 151 V 20 H 166 V 100 H 151 V 67.5 H 119 V 100 H 104 Z" fill="#FAF9F5"/>
+  <!-- R -->
+  <path fill-rule="evenodd" d="M 182 20 H 218 A 24 24 0 0 1 218 68 H 197 V 100 H 182 Z M 197 35 H 218 A 9 9 0 0 1 218 53 H 197 Z" fill="#FAF9F5"/>
+  <path d="M 213 65 H 229 L 246 100 H 229 Z" fill="#FAF9F5"/>
+  <!-- O: 3 swirled RGB optical aperture blades with 14deg negative-space cuts -->
+  <path d="M 304.87 20.3 A 40 40 0 0 1 336.82 75.63 L 318.84 73.19 A 23 23 0 0 0 307.49 38.25 Z" fill="#D97757"/>
+  <path d="M 331.95 84.07 A 40 40 0 0 1 268.05 84.07 L 279.15 69.72 A 23 23 0 0 0 315.09 77.36 Z" fill="#34D399"/>
+  <path d="M 263.18 75.63 A 40 40 0 0 1 295.13 20.3 L 302 37.09 A 23 23 0 0 0 277.42 64.39 Z" fill="#9C87F5"/>
+  <!-- M -->
+  <path d="M 356 20 H 373 L 396 62 L 419 20 H 436 V 100 H 421 V 45 L 402 80 H 390 L 371 45 V 100 H 356 Z" fill="#FAF9F5"/>
+  <!-- I -->
+  <path d="M 454 20 H 469 V 100 H 454 Z" fill="#FAF9F5"/>
+  <!-- X -->
+  <path d="M 485 20 H 503 L 555 100 H 537 Z" fill="#FAF9F5"/>
+  <path d="M 537 20 H 555 L 503 100 H 485 Z" fill="#FAF9F5"/>
+</svg>

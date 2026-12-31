@@ -1,0 +1,12 @@
+[package]
+name = "rgb-drivers"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+rgb-core.workspace = true
+rgb-hal.workspace = true
+hidapi.workspace = true
+serde.workspace = true
+tracing.workspace = true

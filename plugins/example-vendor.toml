@@ -1,0 +1,18 @@
+# Example data-driven plugin manifest for Chromix.
+#
+# Copy this file to your plugins directory and edit the identifiers.
+# Manifests only DESCRIBE hardware (monitor mode). They cannot contain raw
+# device commands: write support requires a reviewed, documented driver.
+
+[plugin]
+id = "example-vendor"
+name = "Example Vendor (descriptor only)"
+version = "0.1.0"
+author = "Chromix community"
+
+[[devices]]
+name = "Example RGB Keyboard"
+vendor_id = "1234"
+product_id = "ABCD"
+led_count = 16
+notes = "Placeholder identifiers. Replace with real values from your device."

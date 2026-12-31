@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="Chromix Monochrome Mark">
+  <!-- Pure single-color mark: passes the 16px & print/emboss test -->
+  <path d="M174 62 A86 86 0 1 0 174 194" fill="none" stroke="currentColor" stroke-width="26" stroke-linecap="round"/>
+  <path d="M134 94 L196 162" stroke="currentColor" stroke-width="22" stroke-linecap="round"/>
+  <path d="M196 94 L134 162" stroke="currentColor" stroke-width="22" stroke-linecap="round"/>
+  <circle cx="165" cy="128" r="10" fill="#262624"/>
+</svg>
