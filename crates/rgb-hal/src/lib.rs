@@ -14,7 +14,8 @@ pub mod virtual_device;
 
 pub use conflict::{ConflictProcess, detect_conflicts};
 pub use device::{
-    DeviceCapabilities, DeviceFormFactor, DeviceId, DeviceInfo, HalError, RgbDevice, Transport,
+    DeviceCapabilities, DeviceFormFactor, DeviceId, DeviceInfo, HalError, LedLayout, RgbDevice,
+    Transport,
 };
 pub use discovery::{
     DetectedHardware, HardwareKind, PhysicalDevice, group_physical_devices, scan_hardware,

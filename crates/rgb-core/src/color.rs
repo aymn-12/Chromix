@@ -16,16 +16,34 @@ impl RgbColor {
         Self { r, g, b }
     }
 
-    /// Parse `#RRGGBB` or `RRGGBB` (surrounding whitespace is tolerated).
+    /// Parse `#RRGGBB`, `RRGGBB`, `0xRRGGBB`, `#RGB`, or `RGB` (whitespace tolerated).
     pub fn from_hex(input: &str) -> Option<Self> {
-        let s = input.trim().trim_start_matches('#');
-        if s.len() != 6 || !s.bytes().all(|b| b.is_ascii_hexdigit()) {
+        let trimmed = input.trim();
+        let s = trimmed
+            .strip_prefix('#')
+            .or_else(|| trimmed.strip_prefix("0x"))
+            .or_else(|| trimmed.strip_prefix("0X"))
+            .unwrap_or(trimmed);
+
+        if !s.bytes().all(|b| b.is_ascii_hexdigit()) {
             return None;
         }
-        let r = u8::from_str_radix(&s[0..2], 16).ok()?;
-        let g = u8::from_str_radix(&s[2..4], 16).ok()?;
-        let b = u8::from_str_radix(&s[4..6], 16).ok()?;
-        Some(Self::new(r, g, b))
+
+        match s.len() {
+            6 => {
+                let r = u8::from_str_radix(&s[0..2], 16).ok()?;
+                let g = u8::from_str_radix(&s[2..4], 16).ok()?;
+                let b = u8::from_str_radix(&s[4..6], 16).ok()?;
+                Some(Self::new(r, g, b))
+            }
+            3 => {
+                let r = u8::from_str_radix(&s[0..1], 16).ok()? * 17;
+                let g = u8::from_str_radix(&s[1..2], 16).ok()? * 17;
+                let b = u8::from_str_radix(&s[2..3], 16).ok()? * 17;
+                Some(Self::new(r, g, b))
+            }
+            _ => None,
+        }
     }
 
     /// Format as uppercase `#RRGGBB`.
@@ -108,12 +126,16 @@ mod tests {
     fn parses_hex_with_and_without_hash() {
         assert_eq!(RgbColor::from_hex("#00A8FF"), Some(RgbColor::new(0, 168, 255)));
         assert_eq!(RgbColor::from_hex("00a8ff"), Some(RgbColor::new(0, 168, 255)));
+        assert_eq!(RgbColor::from_hex("0x00A8FF"), Some(RgbColor::new(0, 168, 255)));
         assert_eq!(RgbColor::from_hex("  #ff0000 "), Some(RgbColor::new(255, 0, 0)));
+        assert_eq!(RgbColor::from_hex("#FFF"), Some(RgbColor::WHITE));
+        assert_eq!(RgbColor::from_hex("f0a"), Some(RgbColor::new(255, 0, 170)));
     }
 
     #[test]
     fn rejects_invalid_hex() {
-        assert_eq!(RgbColor::from_hex("#FFF"), None);
+        assert_eq!(RgbColor::from_hex("#FF"), None);
+        assert_eq!(RgbColor::from_hex("#FFFF"), None);
         assert_eq!(RgbColor::from_hex("#GGGGGG"), None);
         assert_eq!(RgbColor::from_hex(""), None);
     }

@@ -10,12 +10,16 @@ use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-use rgb_core::{EffectSpec, PhaseClock, RgbColor, render_effect_into};
+use rgb_core::{
+    EffectKind, EffectSpec, PhaseClock, RgbColor, render_effect_into, render_effect_spatial_into,
+};
 use rgb_hal::{
-    ConflictProcess, DetectedHardware, DeviceInfo, RgbDevice, detect_conflicts, scan_hardware,
+    ConflictProcess, DetectedHardware, DeviceInfo, LedLayout, RgbDevice, detect_conflicts,
+    scan_hardware,
 };
 use rgb_plugins::PluginManifest;
 
+use crate::keyboard::keyboard_spatial_x;
 use crate::storage::load_trusted_plugins;
 
 /// Minimum interval between preview pushes to the GUI (~25 FPS cap).
@@ -143,6 +147,48 @@ impl Drop for EngineHandle {
     }
 }
 
+fn build_spatial_coords(devices: &[Box<dyn RgbDevice>]) -> Vec<Option<Vec<f32>>> {
+    devices
+        .iter()
+        .map(|d| {
+            let info = d.info();
+            if info.capabilities.layout == LedLayout::KeyboardMatrix {
+                Some(keyboard_spatial_x(info.led_count))
+            } else {
+                None
+            }
+        })
+        .collect()
+}
+
+fn render_device_frame(
+    device: &dyn RgbDevice,
+    spatial_x: Option<&[f32]>,
+    spec: &EffectSpec,
+    phase: f64,
+    out: &mut Vec<RgbColor>,
+) {
+    let info = device.info();
+    if info.capabilities.monochrome {
+        let mono_spec = EffectSpec {
+            kind: if spec.kind == EffectKind::Breathing {
+                EffectKind::Breathing
+            } else {
+                EffectKind::Solid
+            },
+            color: RgbColor::new(250, 249, 245),
+            brightness: spec.brightness,
+            speed: spec.speed,
+            ..EffectSpec::default()
+        };
+        render_effect_into(&mono_spec, info.led_count, phase, 0.0, out);
+    } else if let Some(coords) = spatial_x {
+        render_effect_spatial_into(spec, coords, phase, 0.0, out);
+    } else {
+        render_effect_into(spec, info.led_count, phase, 0.0, out);
+    }
+}
+
 fn run_engine_loop(
     devices: Vec<Box<dyn RgbDevice>>,
     initial_effect: EffectSpec,
@@ -155,6 +201,7 @@ fn run_engine_loop(
     let mut shared_effect = initial_effect.clone();
     let mut device_effects: Vec<EffectSpec> = vec![initial_effect; devices.len()];
     let mut device_clocks: Vec<PhaseClock> = vec![PhaseClock::new(); devices.len()];
+    let mut device_spatial: Vec<Option<Vec<f32>>> = build_spatial_coords(&devices);
     let mut shared_clock = PhaseClock::new();
     let mut selected_preview: usize = 0;
     let mut preview_visible = true;
@@ -163,8 +210,8 @@ fn run_engine_loop(
 
     let mut frame_interval = fps_to_interval(initial_fps);
     let scan_in_flight = Arc::new(AtomicBool::new(false));
-    let mut frame_buf: Vec<RgbColor> = Vec::with_capacity(64);
-    let mut preview_buf: Vec<RgbColor> = Vec::with_capacity(64);
+    let mut frame_buf: Vec<RgbColor> = Vec::with_capacity(96);
+    let mut preview_buf: Vec<RgbColor> = Vec::with_capacity(96);
     let mut last_device_frames: Vec<Vec<RgbColor>> = vec![Vec::new(); devices.len()];
     let mut last_sent_preview: Vec<RgbColor> = Vec::new();
     let mut last_ui_push = Instant::now() - UI_PREVIEW_MIN_INTERVAL;
@@ -182,6 +229,7 @@ fn run_engine_loop(
                      shared_effect: &mut EffectSpec,
                      device_effects: &mut Vec<EffectSpec>,
                      device_clocks: &mut Vec<PhaseClock>,
+                     device_spatial: &mut Vec<Option<Vec<f32>>>,
                      last_device_frames: &mut Vec<Vec<RgbColor>>,
                      last_sent_preview: &mut Vec<RgbColor>,
                      shared_clock: &PhaseClock,
@@ -248,9 +296,15 @@ fn run_engine_loop(
                 spawn_background_scan(&scan_in_flight, &mailbox, &notify_ui);
             }
             EngineCommand::AddDevice { device, effect } => {
+                let spatial = if device.info().capabilities.layout == LedLayout::KeyboardMatrix {
+                    Some(keyboard_spatial_x(device.info().led_count))
+                } else {
+                    None
+                };
                 devices.push(device);
                 device_effects.push(effect.normalized());
                 device_clocks.push(*shared_clock);
+                device_spatial.push(spatial);
                 last_device_frames.push(Vec::new());
                 *selected_preview = devices.len().saturating_sub(1);
                 last_sent_preview.clear();
@@ -263,6 +317,7 @@ fn run_engine_loop(
                 selected,
             } => {
                 let count = next_devices.len();
+                *device_spatial = build_spatial_coords(&next_devices);
                 *devices = next_devices;
                 device_effects.clear();
                 for i in 0..count {
@@ -272,6 +327,9 @@ fn run_engine_loop(
                         .unwrap_or_else(|| shared_effect.clone())
                         .normalized();
                     device_effects.push(eff);
+                }
+                if let Some(first) = device_effects.get(selected.min(count.saturating_sub(1))) {
+                    *shared_effect = first.clone();
                 }
                 device_clocks.clear();
                 device_clocks.resize(count, *shared_clock);
@@ -303,6 +361,7 @@ fn run_engine_loop(
                         &mut shared_effect,
                         &mut device_effects,
                         &mut device_clocks,
+                        &mut device_spatial,
                         &mut last_device_frames,
                         &mut last_sent_preview,
                         &shared_clock,
@@ -321,13 +380,15 @@ fn run_engine_loop(
             }
         }
 
-        let any_animated = if sync_all {
+        let any_animated = if devices.is_empty() {
+            false
+        } else if sync_all {
             shared_effect.kind.is_animated()
         } else {
             device_effects.iter().any(|e| e.kind.is_animated())
         };
 
-        // Zero-CPU/GPU sleep when every device is on a static effect and nothing changed.
+        // Zero-CPU/GPU sleep when no devices exist or every device is static and clean.
         if !any_animated && !dirty {
             if !idle_reported {
                 if let Ok(mut slot) = mailbox.preview.lock() {
@@ -349,6 +410,7 @@ fn run_engine_loop(
                         &mut shared_effect,
                         &mut device_effects,
                         &mut device_clocks,
+                        &mut device_spatial,
                         &mut last_device_frames,
                         &mut last_sent_preview,
                         &shared_clock,
@@ -379,7 +441,6 @@ fn run_engine_loop(
         preview_buf.clear();
 
         for (index, device) in devices.iter_mut().enumerate() {
-            let led_count = device.info().led_count;
             let (spec, phase) = if sync_all {
                 (&shared_effect, shared_phase)
             } else {
@@ -388,7 +449,10 @@ fn run_engine_loop(
                 (spec, phase)
             };
 
-            render_effect_into(spec, led_count, phase, 0.0, &mut frame_buf);
+            let spatial_x = device_spatial
+                .get(index)
+                .and_then(|opt| opt.as_deref());
+            render_device_frame(device.as_ref(), spatial_x, spec, phase, &mut frame_buf);
             if last_device_frames.get(index).map(Vec::as_slice) != Some(frame_buf.as_slice()) {
                 if let Err(err) = device.write_frame(&frame_buf) {
                     tracing::warn!("Frame rejected by {}: {err}", device.info().name);
@@ -404,8 +468,19 @@ fn run_engine_loop(
             }
         }
 
-        if preview_buf.is_empty() {
-            render_effect_into(&shared_effect, 24, shared_phase, 0.0, &mut preview_buf);
+        if devices.is_empty() {
+            last_sent_preview.clear();
+            if let Ok(mut slot) = mailbox.preview.lock() {
+                *slot = Some(PreviewUpdate {
+                    colors: Vec::new(),
+                    fps: Some(0.0),
+                });
+            }
+            last_reported_fps = Some(0);
+            idle_reported = true;
+            dirty = false;
+            notify_ui();
+            continue;
         }
 
         fps_frames += 1;

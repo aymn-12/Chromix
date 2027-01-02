@@ -3,6 +3,7 @@
 import { LineEdit, Palette, ScrollView } from "std-widgets.slint";
 import { Theme } from "theme.slint";
 import {
+    KeycapItem,
     MgButton,
     MgCapsuleNav,
     MgChip,
@@ -57,7 +58,11 @@ export component AppWindow inherits Window {
 
     // ----- State pushed by Rust -----
     in property <[color]> led-colors: [];
+    in property <[KeycapItem]> keycaps: [];
     in property <[DeviceItem]> devices: [];
+    in property <bool> has-devices: false;
+    in property <int> stage-layout: 0;
+    in property <bool> device-monochrome: false;
     in property <[HardwareItem]> hardware: [];
     in property <bool> hardware-empty: true;
     in property <string> hardware-note: "";
@@ -70,11 +75,12 @@ export component AppWindow inherits Window {
 
     in-out property <bool> sync-all: false;
     in property <bool> is-laptop: false;
-    in property <bool> using-preview-devices: true;
+    in property <bool> using-preview-devices: false;
     in property <string> preview-notice: "";
     in property <string> machine-label: "Desktop PC";
     in-out property <bool> eco-fps: false;
     in property <bool> device-per-led: true;
+    in property <bool> effect-supports-speed: true;
     in property <bool> device-supports-direction: true;
     in property <bool> device-supports-secondary: true;
     in-out property <bool> editing-secondary: false;
@@ -83,7 +89,9 @@ export component AppWindow inherits Window {
     in-out property <float> r-channel: 217;
     in-out property <float> g-channel: 119;
     in-out property <float> b-channel: 87;
+    in property <string> applied-hex: "#D97757";
     in-out property <string> hex-text: "#D97757";
+    in property <string> hex-error: "";
     in property <color> primary-swatch: Theme.primary;
     in property <color> secondary-swatch: Theme.channel-b;
     in-out property <float> brightness-percent: 90;
@@ -99,7 +107,7 @@ export component AppWindow inherits Window {
     in property <string> status-text: "Ready";
 
     // ----- Self-updater state pushed by Rust -----
-    in property <string> app-version: "v1.1.0";
+    in property <string> app-version: "v1.2.0";
     in-out property <bool> update-modal-open: false;
     in property <int> update-state: 0; // 0=Idle, 1=Checking, 2=UpToDate, 3=Available, 4=Downloading, 5=Verifying/Installing, 6=ReadyToRestart, 7=Error
     in property <string> update-latest-version: "";
@@ -148,13 +156,18 @@ export component AppWindow inherits Window {
     callback hue-changed(float);
     callback color-changed(int, int, int);
     callback preset-clicked(string);
+    callback hex-edited(string);
     callback hex-submitted(string);
     callback brightness-changed(float);
     callback speed-changed(float);
     callback direction-toggled(bool);
     callback paint-led(int);
+    callback paint-wasd();
+    callback paint-underglow();
     callback fill-custom-leds();
     callback clear-custom-leds();
+    callback enter-demo-mode();
+    callback exit-demo-mode();
     callback rescan();
     callback save-profile(string);
     callback load-profile(int);
@@ -278,7 +291,7 @@ export component AppWindow inherits Window {
                         }
                     }
 
-                    MgChip {
+                    if root.has-devices : MgChip {
                         y: (parent.height - self.height) / 2;
                         label: "Sync all";
                         active: root.sync-all;
@@ -291,17 +304,224 @@ export component AppWindow inherits Window {
             }
         }
 
-        // ===================== PAGE 0: Studio =====================
-        if root.current-tab == 0 : ScrollView {
+        // ===================== PAGE 0: Studio (Empty Hardware State) =====================
+        if root.current-tab == 0 && !root.has-devices : Rectangle {
+            vertical-stretch: 1;
+            border-radius: Theme.radius-lg;
+            background: Theme.surface;
+            border-width: 1px;
+            border-color: Theme.border;
+
+            VerticalLayout {
+                padding: 36px;
+                spacing: 22px;
+                alignment: center;
+
+                // Minimalist matte obsidian hardware emblem
+                HorizontalLayout {
+                    alignment: center;
+
+                    Rectangle {
+                        width: 84px;
+                        height: 84px;
+                        border-radius: 42px;
+                        background: Theme.stage;
+                        border-width: 1px;
+                        border-color: Theme.stage-border;
+
+                        Rectangle {
+                            x: 11px;
+                            y: 11px;
+                            width: 62px;
+                            height: 62px;
+                            border-radius: 31px;
+                            background: Theme.stage-housing;
+                            border-width: 1px;
+                            border-color: Theme.stage-cell-border;
+                        }
+
+                        // Tri-Aperture matte status constellation
+                        Rectangle {
+                            x: 36px;
+                            y: 23px;
+                            width: 12px;
+                            height: 12px;
+                            border-radius: 6px;
+                            background: Theme.primary;
+                        }
+
+                        Rectangle {
+                            x: 24px;
+                            y: 45px;
+                            width: 12px;
+                            height: 12px;
+                            border-radius: 6px;
+                            background: Theme.channel-g;
+                        }
+
+                        Rectangle {
+                            x: 48px;
+                            y: 45px;
+                            width: 12px;
+                            height: 12px;
+                            border-radius: 6px;
+                            background: Theme.channel-b;
+                        }
+                    }
+                }
+
+                VerticalLayout {
+                    spacing: 8px;
+                    alignment: center;
+
+                    Text {
+                        text: "No controllable RGB devices detected";
+                        color: Theme.card-foreground;
+                        font-size: 20px;
+                        font-weight: 700;
+                        horizontal-alignment: center;
+                    }
+
+                    HorizontalLayout {
+                        alignment: center;
+
+                        Text {
+                            horizontal-stretch: 1;
+                            max-width: 560px;
+                            text: root.preview-notice != ""
+                                ? root.preview-notice
+                                : "Plug in a supported USB HID controller or add a WLED LAN strip in Devices. Standard mice and keyboards stay untouched unless allowlisted.";
+                            color: Theme.muted-foreground;
+                            font-size: 13px;
+                            horizontal-alignment: center;
+                            wrap: word-wrap;
+                        }
+                    }
+                }
+
+                // Clear primary & secondary actions
+                HorizontalLayout {
+                    alignment: center;
+                    spacing: 10px;
+
+                    MgButton {
+                        label: "Rescan Hardware";
+                        primary: true;
+                        pill: true;
+                        height: 38px;
+                        clicked => { root.rescan(); }
+                    }
+
+                    MgButton {
+                        label: "Add WLED Strip";
+                        pill: true;
+                        height: 38px;
+                        clicked => {
+                            root.current-tab = 1;
+                            root.tab-changed(1);
+                        }
+                    }
+
+                    MgButton {
+                        label: "Try Demo Studio";
+                        pill: true;
+                        height: 38px;
+                        clicked => { root.enter-demo-mode(); }
+                    }
+                }
+
+                HorizontalLayout {
+                    alignment: center;
+
+                    Rectangle {
+                        horizontal-stretch: 1;
+                        max-width: 640px;
+                        height: 1px;
+                        background: Theme.hairline;
+                    }
+                }
+
+                // Plain editorial capabilities footer (no nested boxes)
+                HorizontalLayout {
+                    alignment: center;
+
+                    HorizontalLayout {
+                        horizontal-stretch: 1;
+                        max-width: 640px;
+                        spacing: 24px;
+
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 4px;
+
+                            Text {
+                                text: "17 USB HID families";
+                                color: Theme.card-foreground;
+                                font-size: 12px;
+                                font-weight: 600;
+                            }
+
+                            Text {
+                                text: "ASUS, MSI, Gigabyte, Corsair, Razer, Logitech, Wooting, QMK and more.";
+                                color: Theme.muted-foreground;
+                                font-size: 11.5px;
+                                wrap: word-wrap;
+                            }
+                        }
+
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 4px;
+
+                            Text {
+                                text: "WLED over LAN UDP";
+                                color: Theme.card-foreground;
+                                font-size: 12px;
+                                font-weight: 600;
+                            }
+
+                            Text {
+                                text: "Drive ESP32 / ESP8266 LED strips in real time over port 21324.";
+                                color: Theme.muted-foreground;
+                                font-size: 11.5px;
+                                wrap: word-wrap;
+                            }
+                        }
+
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 4px;
+
+                            Text {
+                                text: "Safe by allowlist";
+                                color: Theme.card-foreground;
+                                font-size: 12px;
+                                font-weight: 600;
+                            }
+
+                            Text {
+                                text: "View-only hardware appears in Devices without sending unsafe packets.";
+                                color: Theme.muted-foreground;
+                                font-size: 11.5px;
+                                wrap: word-wrap;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // ===================== PAGE 0: Studio (Active Devices / Opt-in Demo) =====================
+        if root.current-tab == 0 && root.has-devices : ScrollView {
             vertical-stretch: 1;
 
             VerticalLayout {
-                spacing: 14px;
+                spacing: 10px;
                 alignment: start;
                 padding-right: 4px;
                 padding-bottom: 6px;
 
-                // Calm virtual preview notice (only when no writable hardware is attached)
+                // Opt-in Demo Studio bar with explicit Exit Demo button
                 if root.using-preview-devices : Rectangle {
                     height: 38px;
                     vertical-stretch: 0;
@@ -312,7 +532,7 @@ export component AppWindow inherits Window {
 
                     HorizontalLayout {
                         padding-left: 14px;
-                        padding-right: 14px;
+                        padding-right: 8px;
                         spacing: 10px;
 
                         Rectangle {
@@ -325,7 +545,7 @@ export component AppWindow inherits Window {
                         }
 
                         Text {
-                            text: "Preview mode";
+                            text: "Demo Studio";
                             color: Theme.status-warn-text;
                             font-size: 12px;
                             font-weight: 600;
@@ -334,18 +554,29 @@ export component AppWindow inherits Window {
 
                         Text {
                             horizontal-stretch: 1;
-                            text: root.preview-notice;
+                            text: "Interactive virtual hardware (Per-Key 60% Keyboard, 4-Zone, Monochrome, Mouse) — no USB packets sent.";
                             color: Theme.status-warn-text;
                             font-size: 12px;
                             vertical-alignment: center;
                             overflow: elide;
                         }
+
+                        MgButton {
+                            label: "Exit Demo";
+                            height: 26px;
+                            pill: true;
+                            y: (parent.height - self.height) / 2;
+                            clicked => { root.exit-demo-mode(); }
+                        }
                     }
                 }
 
-                // Hero LED Stage (Hardware Orb for 1-LED, Diffused Array for multi-LED)
+                // Adaptive Hardware Stage (2.5D Per-Key Keyboard, 4-Zone, Monochrome, Orb, Strip)
                 MgLedStage {
                     colors: root.led-colors;
+                    keycaps: root.keycaps;
+                    stage-layout: root.stage-layout;
+                    monochrome: root.device-monochrome;
                     custom-mode: root.selected-effect == "custom";
                     device-name: root.active-device-index >= 0 && root.active-device-index < root.devices.length
                         ? root.devices[root.active-device-index].name
@@ -355,20 +586,22 @@ export component AppWindow inherits Window {
                         : "";
                     subtitle: root.preview-subtitle;
                     paint-led(idx) => { root.paint-led(idx); }
+                    paint-wasd => { root.paint-wasd(); }
+                    paint-underglow => { root.paint-underglow(); }
                     fill-all => { root.fill-custom-leds(); }
                     clear-all => { root.clear-custom-leds(); }
                 }
 
                 // Tactile Device Dock beneath the stage
                 HorizontalLayout {
-                    height: 46px;
+                    height: 42px;
                     vertical-stretch: 0;
                     spacing: 10px;
 
                     for d[idx] in root.devices : Rectangle {
                         horizontal-stretch: 1;
-                        height: 46px;
-                        border-radius: 23px;
+                        height: 42px;
+                        border-radius: 21px;
                         background: d.selected
                             ? Theme.capsule
                             : (dock-touch.has-hover ? Theme.secondary-hover : Theme.surface);
@@ -438,12 +671,12 @@ export component AppWindow inherits Window {
                     }
 
                     VerticalLayout {
-                        padding: 20px;
-                        spacing: 18px;
+                        padding: 16px;
+                        spacing: 14px;
 
                         // Mode Rail
                         VerticalLayout {
-                            spacing: 10px;
+                            spacing: 8px;
 
                             HorizontalLayout {
                                 height: 20px;
@@ -481,7 +714,7 @@ export component AppWindow inherits Window {
                                     active: root.selected-effect == "solid";
                                     clicked => { root.effect-clicked("solid"); }
                                 }
-                                if root.device-per-led : MgChip {
+                                if root.device-per-led && !root.device-monochrome : MgChip {
                                     label: "Gradient";
                                     active: root.selected-effect == "gradient";
                                     clicked => { root.effect-clicked("gradient"); }
@@ -491,27 +724,27 @@ export component AppWindow inherits Window {
                                     active: root.selected-effect == "breathing";
                                     clicked => { root.effect-clicked("breathing"); }
                                 }
-                                if root.device-per-led : MgChip {
+                                if root.device-per-led && !root.device-monochrome : MgChip {
                                     label: "Rainbow";
                                     active: root.selected-effect == "rainbow";
                                     clicked => { root.effect-clicked("rainbow"); }
                                 }
-                                if root.device-per-led : MgChip {
+                                if root.device-per-led && !root.device-monochrome : MgChip {
                                     label: "Wave";
                                     active: root.selected-effect == "wave";
                                     clicked => { root.effect-clicked("wave"); }
                                 }
-                                if root.device-per-led : MgChip {
+                                if root.device-per-led && !root.device-monochrome : MgChip {
                                     label: "Comet";
                                     active: root.selected-effect == "comet";
                                     clicked => { root.effect-clicked("comet"); }
                                 }
-                                MgChip {
+                                if !root.device-monochrome : MgChip {
                                     label: "Spectrum";
                                     active: root.selected-effect == "spectrum";
                                     clicked => { root.effect-clicked("spectrum"); }
                                 }
-                                if root.device-per-led : MgChip {
+                                if root.device-per-led && !root.device-monochrome : MgChip {
                                     label: "Custom LEDs";
                                     active: root.selected-effect == "custom";
                                     clicked => { root.effect-clicked("custom"); }
@@ -529,10 +762,50 @@ export component AppWindow inherits Window {
                         HorizontalLayout {
                             spacing: 24px;
 
-                            // Left Column (3): Color
-                            VerticalLayout {
+                            // Left Column (3): Monochrome Backlight Notice (for single-color keyboards)
+                            if root.device-monochrome : VerticalLayout {
                                 horizontal-stretch: 3;
-                                spacing: 14px;
+                                spacing: 12px;
+                                alignment: start;
+
+                                Text {
+                                    text: "Single-color backlight";
+                                    color: Theme.card-foreground;
+                                    font-size: 14px;
+                                    font-weight: 600;
+                                }
+
+                                Rectangle {
+                                    border-radius: Theme.radius-md;
+                                    background: Theme.muted;
+                                    border-width: 1px;
+                                    border-color: Theme.hairline;
+
+                                    VerticalLayout {
+                                        padding: 16px;
+                                        spacing: 8px;
+
+                                        Text {
+                                            text: "Fixed single-color LED channel";
+                                            color: Theme.card-foreground;
+                                            font-size: 13px;
+                                            font-weight: 600;
+                                        }
+
+                                        Text {
+                                            text: "This keyboard exposes a single-color backlight without RGB channels. Use Brightness on the right or switch between Solid and Breathing modes.";
+                                            color: Theme.muted-foreground;
+                                            font-size: 12.5px;
+                                            wrap: word-wrap;
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Left Column (3): Full RGB Color Studio
+                            if !root.device-monochrome : VerticalLayout {
+                                horizontal-stretch: 3;
+                                spacing: 10px;
                                 alignment: start;
 
                                 HorizontalLayout {
@@ -549,6 +822,14 @@ export component AppWindow inherits Window {
 
                                     if root.selected-effect == "rainbow" || root.selected-effect == "spectrum" : Text {
                                         text: "Picking a color switches to Solid";
+                                        color: Theme.muted-foreground;
+                                        font-size: 11px;
+                                        vertical-alignment: center;
+                                        overflow: elide;
+                                    }
+
+                                    if root.selected-effect == "custom" : Text {
+                                        text: "Brush color · click LEDs above or Fill all";
                                         color: Theme.muted-foreground;
                                         font-size: 11px;
                                         vertical-alignment: center;
@@ -572,7 +853,7 @@ export component AppWindow inherits Window {
                                     }
 
                                     Text {
-                                        text: root.hex-text;
+                                        text: root.applied-hex;
                                         color: Theme.muted-foreground;
                                         font-size: 12px;
                                         font-weight: 600;
@@ -623,8 +904,8 @@ export component AppWindow inherits Window {
                                         height: 28px;
                                         border-radius: 9px;
                                         background: preset.color;
-                                        border-width: (root.hex-text == preset.hex || preset-touch.has-hover) ? 2px : 1px;
-                                        border-color: root.hex-text == preset.hex
+                                        border-width: (root.applied-hex == preset.hex || preset-touch.has-hover) ? 2px : 1px;
+                                        border-color: root.applied-hex == preset.hex
                                             ? Theme.card-foreground
                                             : (preset-touch.has-hover ? Theme.ring : Theme.border);
 
@@ -783,7 +1064,7 @@ export component AppWindow inherits Window {
                                     }
                                 }
 
-                                // Hex input + single focal Apply action
+                                // Hex input (auto-applies valid #RRGGBB; Set/Enter also supports #RGB)
                                 HorizontalLayout {
                                     height: 36px;
                                     spacing: 10px;
@@ -803,19 +1084,32 @@ export component AppWindow inherits Window {
                                         horizontal-stretch: 0;
                                         text <=> root.hex-text;
                                         placeholder-text: "#RRGGBB";
+                                        edited(t) => {
+                                            root.hex-edited(t);
+                                        }
                                         accepted(t) => {
                                             root.hex-submitted(t);
                                         }
                                     }
 
                                     MgButton {
-                                        label: "Apply";
-                                        primary: true;
-                                        height: 36px;
+                                        label: "Set";
+                                        pill: true;
+                                        height: 34px;
+                                        y: (parent.height - self.height) / 2;
                                         clicked => { root.hex-submitted(hex-input.text); }
                                     }
 
-                                    Rectangle {
+                                    if root.hex-error != "" : Text {
+                                        horizontal-stretch: 1;
+                                        text: root.hex-error;
+                                        color: Theme.status-warn-text;
+                                        font-size: 11px;
+                                        vertical-alignment: center;
+                                        overflow: elide;
+                                    }
+
+                                    if root.hex-error == "" : Rectangle {
                                         horizontal-stretch: 1;
                                         background: transparent;
                                     }
@@ -831,7 +1125,7 @@ export component AppWindow inherits Window {
                             // Right Column (2): Motion
                             VerticalLayout {
                                 horizontal-stretch: 2;
-                                spacing: 18px;
+                                spacing: 14px;
                                 alignment: start;
 
                                 Text {
@@ -874,7 +1168,7 @@ export component AppWindow inherits Window {
                                     }
                                 }
 
-                                VerticalLayout {
+                                if root.effect-supports-speed : VerticalLayout {
                                     spacing: 6px;
 
                                     HorizontalLayout {
@@ -938,6 +1232,37 @@ export component AppWindow inherits Window {
                                                 root.reverse-direction = true;
                                                 root.direction-toggled(true);
                                             }
+                                        }
+                                    }
+                                }
+
+                                if !root.effect-supports-speed && !root.device-supports-direction : Rectangle {
+                                    height: 34px;
+                                    border-radius: Theme.radius-sm;
+                                    background: Theme.muted;
+                                    border-width: 1px;
+                                    border-color: Theme.hairline;
+
+                                    HorizontalLayout {
+                                        padding-left: 12px;
+                                        padding-right: 12px;
+                                        spacing: 8px;
+
+                                        Rectangle {
+                                            width: 6px;
+                                            height: 6px;
+                                            y: (parent.height - self.height) / 2;
+                                            horizontal-stretch: 0;
+                                            border-radius: 3px;
+                                            background: Theme.status-ok-text;
+                                        }
+
+                                        Text {
+                                            text: "Static mode · engine sleeps at 0% idle CPU";
+                                            color: Theme.muted-foreground;
+                                            font-size: 12px;
+                                            vertical-alignment: center;
+                                            overflow: elide;
                                         }
                                     }
                                 }

@@ -41,6 +41,23 @@ pub enum DeviceFormFactor {
     Motherboard,
 }
 
+/// Visual and spatial LED arrangement declared by a device.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LedLayout {
+    /// Single unified lighting emitter (mouse logo, 1-zone keyboard, monochrome backlight).
+    SingleZone,
+    /// 1D addressable LED strip or bar.
+    #[default]
+    Linear,
+    /// Multi-zone keyboard (for example a 4-zone laptop keyboard).
+    KeyboardZones,
+    /// Per-key 2D mechanical keyboard matrix (61-key 60% ANSI + optional underglow).
+    KeyboardMatrix,
+    /// Circular fan LED ring.
+    FanRing,
+}
+
 /// Capabilities declared by a device so the UI only shows controls and modes
 /// that make sense for that specific hardware.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -51,6 +68,12 @@ pub struct DeviceCapabilities {
     pub supports_direction: bool,
     /// Supports a secondary color in effects.
     pub supports_secondary_color: bool,
+    /// Hardware has a fixed single-color LED (brightness & breathing only, no RGB color picker).
+    #[serde(default)]
+    pub monochrome: bool,
+    /// Spatial arrangement used by the UI stage and 2D effect renderer.
+    #[serde(default)]
+    pub layout: LedLayout,
 }
 
 impl DeviceCapabilities {
@@ -59,6 +82,8 @@ impl DeviceCapabilities {
             per_led: true,
             supports_direction: true,
             supports_secondary_color: true,
+            monochrome: false,
+            layout: LedLayout::Linear,
         }
     }
 
@@ -67,6 +92,48 @@ impl DeviceCapabilities {
             per_led: false,
             supports_direction: false,
             supports_secondary_color: false,
+            monochrome: false,
+            layout: LedLayout::SingleZone,
+        }
+    }
+
+    pub const fn monochrome() -> Self {
+        Self {
+            per_led: false,
+            supports_direction: false,
+            supports_secondary_color: false,
+            monochrome: true,
+            layout: LedLayout::SingleZone,
+        }
+    }
+
+    pub const fn keyboard_zones() -> Self {
+        Self {
+            per_led: true,
+            supports_direction: true,
+            supports_secondary_color: true,
+            monochrome: false,
+            layout: LedLayout::KeyboardZones,
+        }
+    }
+
+    pub const fn keyboard_matrix() -> Self {
+        Self {
+            per_led: true,
+            supports_direction: true,
+            supports_secondary_color: true,
+            monochrome: false,
+            layout: LedLayout::KeyboardMatrix,
+        }
+    }
+
+    pub const fn fan_ring() -> Self {
+        Self {
+            per_led: true,
+            supports_direction: true,
+            supports_secondary_color: true,
+            monochrome: false,
+            layout: LedLayout::FanRing,
         }
     }
 }

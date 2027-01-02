@@ -68,54 +68,56 @@ impl RgbDevice for VirtualDevice {
     }
 }
 
-/// Built-in demo devices adapted to the host machine (Laptop vs Desktop PC).
+/// Built-in opt-in demo devices adapted to the host machine so users without
+/// controllable RGB hardware can still explore every keyboard & device tier.
 pub fn adaptive_demo_devices(machine: MachineKind) -> Vec<Box<dyn RgbDevice>> {
-    match machine {
-        MachineKind::Laptop => vec![
-            Box::new(VirtualDevice::with_profile(
-                "virtual:laptop-kb-16",
-                "Laptop Keyboard (Preview)",
-                "Chromix (virtual)",
-                16,
-                DeviceFormFactor::LaptopKeyboard,
-                DeviceCapabilities::addressable(),
-            )),
-            Box::new(VirtualDevice::with_profile(
-                "virtual:mouse-1",
-                "USB Mouse · 1-Zone (Preview)",
-                "Chromix (virtual)",
-                1,
-                DeviceFormFactor::Mouse,
-                DeviceCapabilities::single_zone(),
-            )),
-        ],
-        MachineKind::Desktop => vec![
-            Box::new(VirtualDevice::with_profile(
-                "virtual:strip-24",
-                "Motherboard ARGB Strip (Preview)",
-                "Chromix (virtual)",
-                24,
-                DeviceFormFactor::Strip,
-                DeviceCapabilities::addressable(),
-            )),
-            Box::new(VirtualDevice::with_profile(
-                "virtual:fan-12",
-                "Case Fan Ring (Preview)",
-                "Chromix (virtual)",
-                12,
-                DeviceFormFactor::Fan,
-                DeviceCapabilities::addressable(),
-            )),
-            Box::new(VirtualDevice::with_profile(
-                "virtual:mouse-1",
-                "RGB Mouse · 1-Zone (Preview)",
-                "Chromix (virtual)",
-                1,
-                DeviceFormFactor::Mouse,
-                DeviceCapabilities::single_zone(),
-            )),
-        ],
+    let mut devices: Vec<Box<dyn RgbDevice>> = vec![
+        Box::new(VirtualDevice::with_profile(
+            "virtual:kb-matrix-73",
+            "60% Mechanical Keyboard (Demo)",
+            "Chromix (demo)",
+            73,
+            DeviceFormFactor::Keyboard,
+            DeviceCapabilities::keyboard_matrix(),
+        )),
+        Box::new(VirtualDevice::with_profile(
+            "virtual:kb-zones-4",
+            "4-Zone RGB Keyboard (Demo)",
+            "Chromix (demo)",
+            4,
+            DeviceFormFactor::LaptopKeyboard,
+            DeviceCapabilities::keyboard_zones(),
+        )),
+        Box::new(VirtualDevice::with_profile(
+            "virtual:kb-mono-1",
+            "Single-Color Backlight (Demo)",
+            "Chromix (demo)",
+            1,
+            DeviceFormFactor::LaptopKeyboard,
+            DeviceCapabilities::monochrome(),
+        )),
+        Box::new(VirtualDevice::with_profile(
+            "virtual:mouse-1",
+            "Gaming Mouse · 1-Zone (Demo)",
+            "Chromix (demo)",
+            1,
+            DeviceFormFactor::Mouse,
+            DeviceCapabilities::single_zone(),
+        )),
+    ];
+
+    if machine == MachineKind::Desktop {
+        devices.push(Box::new(VirtualDevice::with_profile(
+            "virtual:strip-24",
+            "ARGB Strip · 24 LEDs (Demo)",
+            "Chromix (demo)",
+            24,
+            DeviceFormFactor::Strip,
+            DeviceCapabilities::addressable(),
+        )));
     }
+
+    devices
 }
 
 /// Default demo devices (Desktop layout, kept for backward compatibility).

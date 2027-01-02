@@ -10,7 +10,9 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod engine;
+mod keyboard;
 mod storage;
+mod tray;
 mod updater;
 
 use std::cell::RefCell;
@@ -24,8 +26,9 @@ use std::time::Duration;
 use rgb_core::{EffectKind, EffectSpec, Profile, RgbColor};
 use rgb_drivers::{DriverRegistry, WledDevice};
 use rgb_hal::{
-    ConflictProcess, DetectedHardware, DeviceCapabilities, DeviceInfo, HardwareKind, MachineKind,
-    RgbDevice, SystemProfile, adaptive_demo_devices, group_physical_devices, scan_hardware,
+    ConflictProcess, DetectedHardware, DeviceCapabilities, DeviceInfo, HardwareKind, LedLayout,
+    MachineKind, RgbDevice, SystemProfile, adaptive_demo_devices, group_physical_devices,
+    scan_hardware,
 };
 use rgb_plugins::PluginManifest;
 use slint::{Color, ComponentHandle, Model, SharedString, Timer, TimerMode, VecModel};
@@ -155,7 +158,7 @@ impl AppState {
     fn ensure_custom_leds_initialized(&mut self) {
         let count = self.selected_led_count();
         let eff = self.active_effect_mut();
-        if eff.custom_leds.len() != count {
+        if eff.custom_leds.len() < count {
             eff.custom_leds.resize(count, eff.color);
         }
     }
@@ -228,24 +231,36 @@ fn to_slint_color(color: RgbColor) -> Color {
     Color::from_rgb_u8(color.r, color.g, color.b)
 }
 
-fn rgb_to_hue(c: RgbColor) -> f32 {
+fn rgb_to_hsv(c: RgbColor) -> (f32, f32, f32) {
     let r = c.r as f32 / 255.0;
     let g = c.g as f32 / 255.0;
     let b = c.b as f32 / 255.0;
     let max = r.max(g).max(b);
     let min = r.min(g).min(b);
     let delta = max - min;
-    if delta < 1e-5 {
-        return 0.0;
-    }
-    let raw = if (max - r).abs() < 1e-5 {
+    let hue = if delta < 1e-5 {
+        0.0
+    } else if (max - r).abs() < 1e-5 {
         60.0 * (((g - b) / delta).rem_euclid(6.0))
     } else if (max - g).abs() < 1e-5 {
         60.0 * (((b - r) / delta) + 2.0)
     } else {
         60.0 * (((r - g) / delta) + 4.0)
-    };
-    raw.rem_euclid(360.0)
+    }
+    .rem_euclid(360.0);
+    let sat = if max < 1e-5 { 0.0 } else { delta / max };
+    (hue, sat, max)
+}
+
+fn rotate_hue_preserving_sv(current: RgbColor, hue_deg: f32) -> RgbColor {
+    let (_, s, v) = rgb_to_hsv(current);
+    let next_s = if s < 0.08 { 0.85 } else { s };
+    let next_v = if v < 0.08 { 0.95 } else { v };
+    RgbColor::from_hsv(hue_deg, next_s, next_v)
+}
+
+fn rgb_to_hue(c: RgbColor) -> f32 {
+    rgb_to_hsv(c).0
 }
 
 fn effect_description(kind: EffectKind) -> &'static str {
@@ -432,7 +447,16 @@ fn refresh_summary(ui: &AppWindow, st: &AppState) {
 }
 
 fn sync_devices(ui: &AppWindow, st: &AppState) {
-    st.devices_model.set_vec(device_items(st));
+    let items = device_items(st);
+    if st.devices_model.row_count() == items.len() {
+        for (i, item) in items.into_iter().enumerate() {
+            if st.devices_model.row_data(i).as_ref() != Some(&item) {
+                st.devices_model.set_row_data(i, item);
+            }
+        }
+    } else {
+        st.devices_model.set_vec(items);
+    }
     ui.set_preview_subtitle(preview_subtitle(st).into());
 }
 
@@ -485,18 +509,107 @@ fn sync_color_controls(ui: &AppWindow, st: &AppState) {
     ui.set_primary_swatch(to_slint_color(eff.color));
     ui.set_secondary_swatch(to_slint_color(eff.secondary_color));
     let edited = st.edited_color();
-    ui.set_hex_text(edited.to_hex().into());
+    let hex = edited.to_hex();
+    ui.set_applied_hex(hex.clone().into());
+    ui.set_hex_text(hex.into());
+    ui.set_hex_error("".into());
     ui.set_r_channel(edited.r as f32);
     ui.set_g_channel(edited.g as f32);
     ui.set_b_channel(edited.b as f32);
     ui.set_hue_deg(rgb_to_hue(edited));
 }
 
-/// Only show the Secondary color selector when both the device capabilities
-/// and the active effect actually use `secondary_color`.
-fn sync_secondary_visibility(ui: &AppWindow, st: &mut AppState) {
-    let show_secondary =
-        st.selected_capabilities().supports_secondary_color && st.active_effect().kind.uses_secondary_color();
+/// Synchronize Studio control visibility (`per_led`, `speed`, `direction`, and
+/// `secondary_color`) from the active effect and effective device capabilities.
+fn stage_layout_id(layout: LedLayout) -> i32 {
+    match layout {
+        LedLayout::Linear | LedLayout::FanRing => 0,
+        LedLayout::SingleZone => 1,
+        LedLayout::KeyboardZones => 2,
+        LedLayout::KeyboardMatrix => 3,
+    }
+}
+
+fn demo_default_effects(infos: &[DeviceInfo]) -> Vec<EffectSpec> {
+    infos
+        .iter()
+        .map(|info| {
+            let mut spec = EffectSpec::default();
+            match info.capabilities.layout {
+                LedLayout::KeyboardMatrix => {
+                    spec.kind = EffectKind::Rainbow;
+                    spec.speed = 0.85;
+                }
+                LedLayout::KeyboardZones => {
+                    spec.kind = EffectKind::Wave;
+                    spec.color = RgbColor::new(217, 119, 87);
+                    spec.secondary_color = RgbColor::new(156, 135, 245);
+                    spec.speed = 1.0;
+                }
+                LedLayout::SingleZone if info.capabilities.monochrome => {
+                    spec.kind = EffectKind::Breathing;
+                    spec.color = RgbColor::new(250, 249, 245);
+                    spec.speed = 0.8;
+                }
+                LedLayout::SingleZone => {
+                    spec.kind = EffectKind::Solid;
+                    spec.color = RgbColor::new(217, 119, 87);
+                }
+                LedLayout::Linear | LedLayout::FanRing => {
+                    spec.kind = EffectKind::Comet;
+                    spec.color = RgbColor::new(52, 211, 153);
+                    spec.secondary_color = RgbColor::new(156, 135, 245);
+                }
+            }
+            spec.normalized()
+        })
+        .collect()
+}
+
+fn build_keycap_items() -> Vec<KeycapItem> {
+    keyboard::build_60_ansi_layout()
+        .into_iter()
+        .map(|k| KeycapItem {
+            index: k.index as i32,
+            label: k.label.into(),
+            row: k.row as i32,
+            x_units: k.x_units,
+            w_units: k.w_units,
+            is_underglow: k.is_underglow,
+        })
+        .collect()
+}
+
+fn sync_effect_capabilities(ui: &AppWindow, st: &mut AppState) {
+    let (per_led, dev_dir, dev_sec, monochrome) = if st.sync_all && !st.devices.is_empty() {
+        (
+            st.devices.iter().any(|d| d.capabilities.per_led),
+            st.devices.iter().any(|d| d.capabilities.supports_direction),
+            st.devices
+                .iter()
+                .any(|d| d.capabilities.supports_secondary_color),
+            st.devices.iter().all(|d| d.capabilities.monochrome),
+        )
+    } else {
+        let caps = st.selected_capabilities();
+        (
+            caps.per_led,
+            caps.supports_direction,
+            caps.supports_secondary_color,
+            caps.monochrome,
+        )
+    };
+
+    let selected_caps = st.selected_capabilities();
+    let kind = st.active_effect().kind;
+    ui.set_has_devices(!st.devices.is_empty());
+    ui.set_stage_layout(stage_layout_id(selected_caps.layout));
+    ui.set_device_monochrome(monochrome);
+    ui.set_device_per_led(per_led && !monochrome);
+    ui.set_effect_supports_speed(kind.is_animated());
+    ui.set_device_supports_direction(dev_dir && !monochrome && kind.uses_direction());
+
+    let show_secondary = dev_sec && !monochrome && kind.uses_secondary_color();
     ui.set_device_supports_secondary(show_secondary);
     if !show_secondary && st.editing_secondary {
         st.editing_secondary = false;
@@ -515,7 +628,7 @@ fn ensure_color_visible_mode(ui: &AppWindow, st: &mut AppState) -> bool {
         st.active_effect_mut().kind = EffectKind::Solid;
         ui.set_selected_effect(EffectKind::Solid.key().into());
         ui.set_effect_description(effect_description(EffectKind::Solid).into());
-        sync_secondary_visibility(ui, st);
+        sync_effect_capabilities(ui, st);
         set_status(ui, "Switched to Solid to show selected color");
         true
     } else {
@@ -525,23 +638,32 @@ fn ensure_color_visible_mode(ui: &AppWindow, st: &mut AppState) -> bool {
 
 fn sync_controls_from_active(ui: &AppWindow, st: &mut AppState) {
     let caps = st.selected_capabilities();
-    ui.set_device_per_led(caps.per_led);
-    ui.set_device_supports_direction(caps.supports_direction);
 
-    // If a single-zone device is selected while an addressable-only mode is set,
-    // gracefully switch it to Solid so controls always match hardware reality.
+    // Only coerce unsupported modes in individual per-device mode.
+    // When Sync all is active, inspecting a 1-zone or monochrome device must not
+    // overwrite the shared effect across multi-LED RGB devices.
     let current_kind = st.active_effect().kind;
-    if !caps.per_led
-        && matches!(
-            current_kind,
-            EffectKind::Gradient | EffectKind::Rainbow | EffectKind::Wave | EffectKind::Comet | EffectKind::Custom
-        )
-    {
-        st.active_effect_mut().kind = EffectKind::Solid;
-        st.push_active_effect_to_engine();
+    if !st.sync_all && !st.devices.is_empty() {
+        let unsupported = if caps.monochrome {
+            !matches!(current_kind, EffectKind::Solid | EffectKind::Breathing)
+        } else {
+            !caps.per_led
+                && matches!(
+                    current_kind,
+                    EffectKind::Gradient
+                        | EffectKind::Rainbow
+                        | EffectKind::Wave
+                        | EffectKind::Comet
+                        | EffectKind::Custom
+                )
+        };
+        if unsupported {
+            st.active_effect_mut().kind = EffectKind::Solid;
+            st.push_active_effect_to_engine();
+        }
     }
 
-    sync_secondary_visibility(ui, st);
+    sync_effect_capabilities(ui, st);
 
     let eff = st.active_effect();
     ui.set_selected_effect(eff.kind.key().into());
@@ -607,15 +729,18 @@ fn connect_wled_configs(configs: &[WledConfig]) -> Vec<Box<dyn RgbDevice>> {
 
 fn preview_notice_for_hardware(hardware: &[DetectedHardware]) -> String {
     let grouped = group_physical_devices(hardware);
+    let total = grouped.len();
     let first_peripheral = grouped
         .iter()
         .find(|d| d.category.is_peripheral())
         .map(|d| d.display_name.as_str());
     match first_peripheral {
         Some(name) => format!(
-            "No software-controllable RGB hardware found. \"{name}\" uses built-in hardware lighting only — showing virtual preview."
+            "Scanned {total} USB/HID device(s) (including \"{name}\"). None expose a supported vendor RGB interface, so Chromix keeps them read-only."
         ),
-        None => "No software-controllable RGB hardware detected — showing virtual preview devices.".to_string(),
+        None => format!(
+            "Scanned {total} USB/HID device(s). Connect an allowlisted RGB device or add a WLED LAN controller in Devices."
+        ),
     }
 }
 
@@ -639,15 +764,10 @@ fn main() -> anyhow::Result<()> {
     };
     let initial_fps = if eco_fps { 30 } else { 60 };
     let initial_hw = scan_hardware();
-    let mut real_devices = DriverRegistry::default().probe_writable_devices(&initial_hw);
+    let mut devices = DriverRegistry::default().probe_writable_devices(&initial_hw);
     let saved_wled = saved_settings.wled_devices.clone();
-    real_devices.extend(connect_wled_configs(&saved_wled));
-    let using_preview = real_devices.is_empty();
-    let devices = if !using_preview {
-        real_devices
-    } else {
-        adaptive_demo_devices(system_profile.machine_kind)
-    };
+    devices.extend(connect_wled_configs(&saved_wled));
+    let using_preview = false;
     let initial_effect = EffectSpec::default().normalized();
     let (profiles_dir, profiles_path) = profiles_location();
     let profiles = load_profiles(&profiles_path);
@@ -659,14 +779,14 @@ fn main() -> anyhow::Result<()> {
     ui.set_is_laptop(system_profile.machine_kind == MachineKind::Laptop);
     ui.set_machine_label(system_profile.summary_label().into());
     ui.set_eco_fps(eco_fps);
-    ui.set_using_preview_devices(using_preview);
-    if using_preview {
-        ui.set_preview_notice(preview_notice_for_hardware(&initial_hw).into());
-    }
+    ui.set_has_devices(!devices.is_empty());
+    ui.set_using_preview_devices(false);
+    ui.set_preview_notice(preview_notice_for_hardware(&initial_hw).into());
+    ui.set_keycaps(Rc::new(VecModel::from(build_keycap_items())).into());
 
     let mailbox = Arc::new(EngineMailbox::default());
 
-    let first_led_count = devices.first().map(|d| d.info().led_count).unwrap_or(16);
+    let first_led_count = devices.first().map(|d| d.info().led_count).unwrap_or(0);
     let led_model: Rc<VecModel<Color>> = Rc::new(VecModel::from(vec![
         Color::from_rgb_u8(0, 0, 0);
         first_led_count
@@ -704,9 +824,7 @@ fn main() -> anyhow::Result<()> {
                     && let Some(update) = slot.take()
                 {
                     let mut st = state_rc.borrow_mut();
-                    if !update.colors.is_empty() {
-                        update_led_model(&st.led_model, &update.colors);
-                    }
+                    update_led_model(&st.led_model, &update.colors);
                     if let Some(fps) = update.fps {
                         let label = if fps <= 0.0 {
                             "Idle".to_string()
@@ -728,6 +846,58 @@ fn main() -> anyhow::Result<()> {
                     st.conflicts = scan.conflicts;
                     st.plugins = scan.plugins;
                     sync_hardware(&ui, &st);
+                    ui.set_preview_notice(preview_notice_for_hardware(&st.hardware).into());
+
+                    // Auto-attach newly connected real RGB devices when not in opt-in Demo Mode.
+                    if !st.using_preview_devices {
+                        let mut probed =
+                            DriverRegistry::default().probe_writable_devices(&st.hardware);
+                        probed.extend(connect_wled_configs(&st.wled_devices));
+                        let new_ids: Vec<String> =
+                            probed.iter().map(|d| d.info().id.0.clone()).collect();
+                        let old_ids: Vec<String> =
+                            st.devices.iter().map(|d| d.id.0.clone()).collect();
+                        if new_ids != old_ids {
+                            let mut prior: BTreeMap<String, EffectSpec> = BTreeMap::new();
+                            for (i, info) in st.devices.iter().enumerate() {
+                                if let Some(eff) = st.device_effects.get(i) {
+                                    prior.insert(info.id.0.clone(), eff.clone());
+                                }
+                            }
+                            let next_infos: Vec<DeviceInfo> =
+                                probed.iter().map(|d| d.info().clone()).collect();
+                            let next_effects: Vec<EffectSpec> = if next_infos.is_empty() {
+                                vec![EffectSpec::default().normalized()]
+                            } else {
+                                next_infos
+                                    .iter()
+                                    .map(|info| {
+                                        prior
+                                            .get(&info.id.0)
+                                            .cloned()
+                                            .unwrap_or_default()
+                                            .normalized()
+                                    })
+                                    .collect()
+                            };
+                            st.devices = next_infos;
+                            st.device_effects = next_effects.clone();
+                            st.selected = 0;
+                            ui.set_active_device_index(0);
+                            st.engine.send(EngineCommand::ReplaceDevices {
+                                devices: probed,
+                                effects: if st.devices.is_empty() {
+                                    Vec::new()
+                                } else {
+                                    next_effects
+                                },
+                                selected: 0,
+                            });
+                            sync_controls_from_active(&ui, &mut st);
+                            sync_devices(&ui, &st);
+                        }
+                    }
+
                     let hw_count = st.hardware.len();
                     let conflict_count = st.conflicts.len();
                     set_status(
@@ -907,6 +1077,7 @@ fn main() -> anyhow::Result<()> {
                 }
             }
             st.engine.send(EngineCommand::SetSyncAll(enabled));
+            sync_controls_from_active(&ui, &mut st);
             sync_devices(&ui, &st);
             st.mark_dirty_and_schedule_save();
             set_status(
@@ -958,7 +1129,7 @@ fn main() -> anyhow::Result<()> {
             st.push_active_effect_to_engine();
             ui.set_selected_effect(kind.key().into());
             ui.set_effect_description(effect_description(kind).into());
-            sync_secondary_visibility(&ui, &mut st);
+            sync_effect_capabilities(&ui, &mut st);
             refresh_summary(&ui, &st);
             sync_devices(&ui, &st);
             st.mark_dirty_and_schedule_save();
@@ -1016,15 +1187,18 @@ fn main() -> anyhow::Result<()> {
         let state = Rc::clone(&state);
         ui.on_hue_changed(move |hue| {
             let Some(ui) = weak.upgrade() else { return };
-            let color = RgbColor::from_hsv(hue, 1.0, 1.0);
             let mut st = state.borrow_mut();
+            let color = rotate_hue_preserving_sv(st.edited_color(), hue);
             ensure_color_visible_mode(&ui, &mut st);
             st.set_edited_color(color);
             st.push_active_effect_to_engine();
             let eff = st.active_effect();
+            let hex = color.to_hex();
             ui.set_primary_swatch(to_slint_color(eff.color));
             ui.set_secondary_swatch(to_slint_color(eff.secondary_color));
-            ui.set_hex_text(color.to_hex().into());
+            ui.set_applied_hex(hex.clone().into());
+            ui.set_hex_text(hex.into());
+            ui.set_hex_error("".into());
             ui.set_r_channel(color.r as f32);
             ui.set_g_channel(color.g as f32);
             ui.set_b_channel(color.b as f32);
@@ -1049,9 +1223,12 @@ fn main() -> anyhow::Result<()> {
             st.set_edited_color(color);
             st.push_active_effect_to_engine();
             let eff = st.active_effect();
+            let hex = color.to_hex();
             ui.set_primary_swatch(to_slint_color(eff.color));
             ui.set_secondary_swatch(to_slint_color(eff.secondary_color));
-            ui.set_hex_text(color.to_hex().into());
+            ui.set_applied_hex(hex.clone().into());
+            ui.set_hex_text(hex.into());
+            ui.set_hex_error("".into());
             ui.set_hue_deg(rgb_to_hue(color));
             sync_devices(&ui, &st);
             refresh_summary(&ui, &st);
@@ -1080,6 +1257,47 @@ fn main() -> anyhow::Result<()> {
     {
         let weak = ui.as_weak();
         let state = Rc::clone(&state);
+        ui.on_hex_edited(move |text| {
+            let Some(ui) = weak.upgrade() else { return };
+            ui.set_hex_error("".into());
+
+            // Auto-apply immediately when the user types or pastes a complete 6-digit hex.
+            let trimmed = text.trim();
+            let body = trimmed
+                .strip_prefix('#')
+                .or_else(|| trimmed.strip_prefix("0x"))
+                .or_else(|| trimmed.strip_prefix("0X"))
+                .unwrap_or(trimmed);
+            if body.len() != 6 {
+                return;
+            }
+            let Some(color) = RgbColor::from_hex(trimmed) else {
+                return;
+            };
+            let mut st = state.borrow_mut();
+            if st.edited_color() == color {
+                return;
+            }
+            ensure_color_visible_mode(&ui, &mut st);
+            st.set_edited_color(color);
+            st.push_active_effect_to_engine();
+            let eff = st.active_effect();
+            ui.set_primary_swatch(to_slint_color(eff.color));
+            ui.set_secondary_swatch(to_slint_color(eff.secondary_color));
+            ui.set_applied_hex(color.to_hex().into());
+            ui.set_r_channel(color.r as f32);
+            ui.set_g_channel(color.g as f32);
+            ui.set_b_channel(color.b as f32);
+            ui.set_hue_deg(rgb_to_hue(color));
+            sync_devices(&ui, &st);
+            refresh_summary(&ui, &st);
+            st.mark_dirty_and_schedule_save();
+        });
+    }
+
+    {
+        let weak = ui.as_weak();
+        let state = Rc::clone(&state);
         ui.on_hex_submitted(move |text| {
             let Some(ui) = weak.upgrade() else { return };
             let mut st = state.borrow_mut();
@@ -1093,9 +1311,9 @@ fn main() -> anyhow::Result<()> {
                     }
                 }
                 None => {
-                    let current_hex = st.edited_color().to_hex();
-                    ui.set_hex_text(current_hex.into());
-                    set_status(&ui, "Invalid hex color. Use #RRGGBB, for example #D97757.");
+                    // Keep the user's input intact so they can fix a typo instead of retyping.
+                    ui.set_hex_error("Use #RGB or #RRGGBB".into());
+                    set_status(&ui, "Invalid hex color. Use #RGB or #RRGGBB (e.g. #D97757).");
                 }
             }
         });
@@ -1120,6 +1338,122 @@ fn main() -> anyhow::Result<()> {
             st.push_active_effect_to_engine();
             st.mark_dirty_and_schedule_save();
             set_status(&ui, format!("Painted LED #{} with {}", idx + 1, brush.to_hex()));
+        });
+    }
+
+    {
+        let weak = ui.as_weak();
+        let state = Rc::clone(&state);
+        ui.on_paint_wasd(move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let mut st = state.borrow_mut();
+            st.ensure_custom_leds_initialized();
+            let brush = st.edited_color();
+            for idx in keyboard::WASD_INDICES {
+                if let Some(slot) = st.active_effect_mut().custom_leds.get_mut(idx) {
+                    *slot = brush;
+                }
+            }
+            st.push_active_effect_to_engine();
+            st.mark_dirty_and_schedule_save();
+            set_status(&ui, format!("Painted WASD keys with {}", brush.to_hex()));
+        });
+    }
+
+    {
+        let weak = ui.as_weak();
+        let state = Rc::clone(&state);
+        ui.on_paint_underglow(move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let mut st = state.borrow_mut();
+            st.ensure_custom_leds_initialized();
+            let brush = st.edited_color();
+            let count = st.selected_led_count();
+            for idx in keyboard::KEY_COUNT..count {
+                if let Some(slot) = st.active_effect_mut().custom_leds.get_mut(idx) {
+                    *slot = brush;
+                }
+            }
+            st.push_active_effect_to_engine();
+            st.mark_dirty_and_schedule_save();
+            set_status(&ui, format!("Painted underglow strip with {}", brush.to_hex()));
+        });
+    }
+
+    {
+        let weak = ui.as_weak();
+        let state = Rc::clone(&state);
+        ui.on_enter_demo_mode(move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let mut st = state.borrow_mut();
+            let demo = adaptive_demo_devices(st.machine_kind);
+            let infos: Vec<DeviceInfo> = demo.iter().map(|d| d.info().clone()).collect();
+            let effects = demo_default_effects(&infos);
+
+            st.using_preview_devices = true;
+            st.sync_all = false;
+            st.devices = infos;
+            st.device_effects = effects.clone();
+            st.selected = 0;
+
+            ui.set_sync_all(false);
+            ui.set_using_preview_devices(true);
+            ui.set_has_devices(true);
+            ui.set_active_device_index(0);
+
+            st.engine.send(EngineCommand::SetSyncAll(false));
+            st.engine.send(EngineCommand::ReplaceDevices {
+                devices: demo,
+                effects,
+                selected: 0,
+            });
+            sync_controls_from_active(&ui, &mut st);
+            sync_devices(&ui, &st);
+            set_status(
+                &ui,
+                "Demo Studio active · Per-Key 60% Keyboard, 4-Zone, Monochrome, Mouse",
+            );
+        });
+    }
+
+    {
+        let weak = ui.as_weak();
+        let state = Rc::clone(&state);
+        ui.on_exit_demo_mode(move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let mut st = state.borrow_mut();
+            let mut real = DriverRegistry::default().probe_writable_devices(&st.hardware);
+            real.extend(connect_wled_configs(&st.wled_devices));
+
+            let infos: Vec<DeviceInfo> = real.iter().map(|d| d.info().clone()).collect();
+            let effects: Vec<EffectSpec> = if infos.is_empty() {
+                vec![EffectSpec::default().normalized()]
+            } else {
+                vec![EffectSpec::default().normalized(); infos.len()]
+            };
+
+            st.using_preview_devices = false;
+            st.devices = infos;
+            st.device_effects = effects.clone();
+            st.selected = 0;
+
+            ui.set_using_preview_devices(false);
+            ui.set_has_devices(!st.devices.is_empty());
+            ui.set_active_device_index(0);
+            ui.set_preview_notice(preview_notice_for_hardware(&st.hardware).into());
+
+            st.engine.send(EngineCommand::ReplaceDevices {
+                devices: real,
+                effects: if st.devices.is_empty() {
+                    Vec::new()
+                } else {
+                    effects
+                },
+                selected: 0,
+            });
+            sync_controls_from_active(&ui, &mut st);
+            sync_devices(&ui, &st);
+            set_status(&ui, "Exited Demo Studio");
         });
     }
 
@@ -1217,9 +1551,10 @@ fn main() -> anyhow::Result<()> {
             let effect = st.active_effect().clone().normalized();
 
             st.wled_devices.push(cfg.clone());
-            if st.using_preview_devices {
+            if st.using_preview_devices || st.devices.is_empty() {
                 st.using_preview_devices = false;
                 ui.set_using_preview_devices(false);
+                ui.set_has_devices(true);
                 st.devices = vec![info];
                 st.device_effects = vec![effect.clone()];
                 st.selected = 0;
@@ -1273,37 +1608,40 @@ fn main() -> anyhow::Result<()> {
             st.wled_devices.retain(|w| w.device_id() != target_id);
             let mut next_devices = DriverRegistry::default().probe_writable_devices(&st.hardware);
             next_devices.extend(connect_wled_configs(&st.wled_devices));
-            let using_preview = next_devices.is_empty();
-            if using_preview {
-                next_devices = adaptive_demo_devices(st.machine_kind);
-            }
 
             let next_infos: Vec<DeviceInfo> = next_devices.iter().map(|d| d.info().clone()).collect();
-            let next_effects: Vec<EffectSpec> = next_infos
-                .iter()
-                .map(|info| {
-                    prior_effects
-                        .get(&info.id.0)
-                        .cloned()
-                        .unwrap_or_default()
-                        .normalized()
-                })
-                .collect();
+            let next_effects: Vec<EffectSpec> = if next_infos.is_empty() {
+                vec![EffectSpec::default().normalized()]
+            } else {
+                next_infos
+                    .iter()
+                    .map(|info| {
+                        prior_effects
+                            .get(&info.id.0)
+                            .cloned()
+                            .unwrap_or_default()
+                            .normalized()
+                    })
+                    .collect()
+            };
 
-            st.using_preview_devices = using_preview;
+            st.using_preview_devices = false;
             st.devices = next_infos;
             st.device_effects = next_effects.clone();
             st.selected = 0;
 
-            ui.set_using_preview_devices(using_preview);
-            if using_preview {
-                ui.set_preview_notice(preview_notice_for_hardware(&st.hardware).into());
-            }
+            ui.set_using_preview_devices(false);
+            ui.set_has_devices(!st.devices.is_empty());
+            ui.set_preview_notice(preview_notice_for_hardware(&st.hardware).into());
             ui.set_active_device_index(0);
 
             st.engine.send(EngineCommand::ReplaceDevices {
                 devices: next_devices,
-                effects: next_effects,
+                effects: if st.devices.is_empty() {
+                    Vec::new()
+                } else {
+                    next_effects
+                },
                 selected: 0,
             });
             sync_controls_from_active(&ui, &mut st);
@@ -1578,8 +1916,65 @@ fn main() -> anyhow::Result<()> {
         );
     }
 
-    ui.run()
-        .map_err(|err| anyhow::anyhow!("UI event loop error: {err}"))?;
+    // --- System Tray (keep lighting running at 0% GPU when window is closed) ---
+    let tray_handle = {
+        let open_weak = Mutex::new(ui.as_weak());
+        let quit_weak = Mutex::new(ui.as_weak());
+        match tray::init_tray(
+            move || {
+                let Ok(weak) = open_weak.lock().map(|g| g.clone()) else {
+                    return;
+                };
+                let _ = slint::invoke_from_event_loop(move || {
+                    let Some(ui) = weak.upgrade() else { return };
+                    let _ = ui.show();
+                    if let Some(state_rc) = UI_STATE.with(|cell| cell.borrow().clone()) {
+                        let st = state_rc.borrow();
+                        st.engine
+                            .send(EngineCommand::SetPreviewVisible(ui.get_current_tab() == 0));
+                    }
+                });
+            },
+            move || {
+                let Ok(weak) = quit_weak.lock().map(|g| g.clone()) else {
+                    return;
+                };
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let Some(state_rc) = UI_STATE.with(|cell| cell.borrow().clone()) {
+                        state_rc.borrow_mut().flush_settings_now();
+                    }
+                    let _ = weak.upgrade().map(|u| u.hide());
+                    let _ = slint::quit_event_loop();
+                });
+            },
+        ) {
+            Ok(tray) => Some(tray),
+            Err(err) => {
+                tracing::warn!("System tray unavailable; closing window will exit app: {err}");
+                None
+            }
+        }
+    };
+
+    if tray_handle.is_some() {
+        let state = Rc::clone(&state);
+        ui.window().on_close_requested(move || {
+            let mut st = state.borrow_mut();
+            st.flush_settings_now();
+            st.engine.send(EngineCommand::SetPreviewVisible(false));
+            slint::CloseRequestResponse::HideWindow
+        });
+
+        ui.show()
+            .map_err(|err| anyhow::anyhow!("Could not show main window: {err}"))?;
+        slint::run_event_loop_until_quit()
+            .map_err(|err| anyhow::anyhow!("UI event loop error: {err}"))?;
+    } else {
+        ui.run()
+            .map_err(|err| anyhow::anyhow!("UI event loop error: {err}"))?;
+    }
+
+    drop(tray_handle);
 
     // Flush any pending debounced settings save synchronously before shutdown.
     state.borrow_mut().flush_settings_now();
@@ -1652,5 +2047,30 @@ fn trigger_update_check(ui: &AppWindow, state: &Rc<RefCell<AppState>>, silent_er
             ui.set_update_state(7);
             ui.set_update_detail(format!("Could not start update check: {err}").into());
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rotate_hue_preserves_muted_saturation_and_value() {
+        let terracotta = RgbColor::new(217, 119, 87);
+        let (_, orig_s, orig_v) = rgb_to_hsv(terracotta);
+        let rotated = rotate_hue_preserving_sv(terracotta, 210.0);
+        let (new_h, new_s, new_v) = rgb_to_hsv(rotated);
+        assert!((new_h - 210.0).abs() < 2.0);
+        assert!((new_s - orig_s).abs() < 0.03);
+        assert!((new_v - orig_v).abs() < 0.03);
+    }
+
+    #[test]
+    fn rotate_hue_wakes_up_from_black_and_white() {
+        let from_black = rotate_hue_preserving_sv(RgbColor::BLACK, 120.0);
+        assert!(from_black.g > 180 && from_black.r < 60 && from_black.b < 60);
+
+        let from_white = rotate_hue_preserving_sv(RgbColor::WHITE, 240.0);
+        assert!(from_white.b > 180 && from_white.r < 60 && from_white.g < 60);
     }
 }

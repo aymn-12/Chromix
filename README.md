@@ -151,6 +151,14 @@ cargo test --workspace
 cargo clippy --workspace --all-targets -- -D warnings
 ```
 
+## Code Signing Policy
+
+Free code signing provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
+
+- **Scope:** Only official release binaries (`chromix.exe` and `chromix-service.exe`) built automatically from tagged commits via GitHub Actions (`.github/workflows/release.yml`) are submitted for signing.
+- **Team & Review:** Signing requests are reviewed and approved by the repository maintainer (`aymn-12`) with GitHub two-factor authentication (2FA) enabled.
+- **Privacy:** Chromix operates locally with zero telemetry, analytics, or user data collection. Network activity is strictly limited to HTTPS update checks against GitHub Releases (with mandatory `SHA256SUMS.txt` verification) and user-configured local WLED LAN controllers.
+
 ## License
 
 Chromix is released under the [MIT License](LICENSE).

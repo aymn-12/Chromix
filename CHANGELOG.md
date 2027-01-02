@@ -4,6 +4,21 @@ All notable changes to **Chromix** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.0] - 2027-01-02
+
+### Added
+- **Honest Empty Hardware State + Opt-in Demo Studio:** Starts cleanly with zero fake devices at `0%` CPU when no controllable RGB hardware is detected, with quick actions to Rescan (now hot-plugging newly connected devices automatically), Add WLED Strip, or launch the opt-in Demo Studio.
+- **Complete Keyboard Capability Tiers & 2.5D Interactive Stage:** Added `LedLayout` (`SingleZone`, `Linear`, `KeyboardZones`, `KeyboardMatrix`, `FanRing`) and `monochrome` capability flags, a sculpted 2.5D 60% ANSI 61-key + 12-LED Underglow mechanical keyboard stage (`WASD` / `Underglow` 1-click painting + 2D horizontal spatial effect rendering), 4-Zone keyboard stage, and monochrome single-color backlight mode.
+- **Windows System Tray Background Mode:** Closing the window hides the UI (`0%` GPU) while keeping the real-time lighting engine running in the background, with `Open Chromix` and `Quit Chromix` tray controls.
+- **Code Signing Policy:** Documented SignPath Foundation open-source code signing policy in `README.md`.
+
+### Fixed
+- Hid irrelevant `Speed` and `Direction` controls in static and non-directional modes via `EffectKind::uses_direction()`.
+- Preserved saturation and value when adjusting the `Hue` fader (while still lifting out of pure black/white).
+- Prevented `Sync all` mode from overwriting multi-LED effects when inspecting a 1-zone or monochrome device, and prevented `Custom LEDs` buffer truncation across devices.
+- Upgraded `Hex` input to support `#RGB`, `#RRGGBB`, and `0xRRGGBB`, auto-apply complete 6-digit hex codes live, keep invalid input intact with an inline error, and separated `applied-hex` from raw typing.
+- Eliminated Studio vertical clipping of the `Hex` row on `1280x840`/`1080p` screens and switched Device Dock updates to zero-allocation in-place row updates.
+
 ## [1.1.0] - 2027-01-02
 
 ### Added

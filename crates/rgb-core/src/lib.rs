@@ -9,6 +9,9 @@ pub mod ipc;
 pub mod profile;
 
 pub use color::RgbColor;
-pub use effect::{EffectKind, EffectSpec, PhaseClock, render_effect, render_effect_into};
+pub use effect::{
+    EffectKind, EffectSpec, PhaseClock, render_effect, render_effect_into,
+    render_effect_spatial_into,
+};
 pub use ipc::{IpcRequest, IpcResponse, PIPE_NAME};
 pub use profile::Profile;

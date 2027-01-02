@@ -79,6 +79,14 @@ impl EffectKind {
     pub const fn uses_secondary_color(self) -> bool {
         matches!(self, EffectKind::Gradient | EffectKind::Wave | EffectKind::Comet)
     }
+
+    /// Returns `true` when `EffectSpec::reverse` changes the rendered output.
+    pub const fn uses_direction(self) -> bool {
+        matches!(
+            self,
+            EffectKind::Gradient | EffectKind::Rainbow | EffectKind::Wave | EffectKind::Comet
+        )
+    }
 }
 
 fn default_secondary_color() -> RgbColor {
@@ -267,6 +275,87 @@ pub fn render_effect_into(
     }
 }
 
+/// Render one frame of `spec` using per-LED normalized horizontal coordinates
+/// (`positions_x[i]` in `0.0..=1.0`) so 2D layouts like mechanical keyboards
+/// sweep gradients, rainbows, waves, and comets smoothly across columns.
+pub fn render_effect_spatial_into(
+    spec: &EffectSpec,
+    positions_x: &[f32],
+    phase_s: f64,
+    phase_offset_s: f64,
+    out: &mut Vec<RgbColor>,
+) {
+    let led_count = positions_x.len();
+    out.clear();
+    if led_count == 0 {
+        return;
+    }
+    out.reserve(led_count);
+
+    let brightness = sanitize_f32(spec.brightness, 0.9, 0.0, 1.0);
+    let base_phase = if phase_s.is_finite() { phase_s } else { 0.0 };
+    let offset = if phase_offset_s.is_finite() {
+        phase_offset_s
+    } else {
+        0.0
+    };
+    let p = base_phase + offset;
+    let dir = if spec.reverse { -1.0 } else { 1.0 };
+
+    match spec.kind {
+        EffectKind::Solid | EffectKind::Breathing | EffectKind::Spectrum | EffectKind::Custom => {
+            render_effect_into(spec, led_count, phase_s, phase_offset_s, out);
+        }
+
+        EffectKind::Gradient => {
+            for &raw_x in positions_x {
+                let x = sanitize_f32(raw_x, 0.0, 0.0, 1.0);
+                let t = if spec.reverse { 1.0 - x } else { x };
+                out.push(spec.color.lerp(spec.secondary_color, t).scale(brightness));
+            }
+        }
+
+        EffectKind::Rainbow => {
+            let base = (p * dir * 90.0).rem_euclid(360.0) as f32;
+            for &raw_x in positions_x {
+                let x = sanitize_f32(raw_x, 0.0, 0.0, 1.0);
+                let hue = base + x * 360.0;
+                out.push(RgbColor::from_hsv(hue, 1.0, brightness));
+            }
+        }
+
+        EffectKind::Wave => {
+            let phase_rad = (p * dir * 3.2).rem_euclid(std::f64::consts::TAU);
+            for &raw_x in positions_x {
+                let x = sanitize_f32(raw_x, 0.0, 0.0, 1.0) as f64 * std::f64::consts::TAU;
+                let wave = (((x - phase_rad).sin() * 0.5 + 0.5).powf(1.6)) as f32;
+                let blended = spec.secondary_color.lerp(spec.color, wave);
+                out.push(blended.scale(brightness));
+            }
+        }
+
+        EffectKind::Comet => {
+            let head = (p * dir * 0.55).rem_euclid(1.0);
+            let tail_len = 0.34f64;
+            for &raw_x in positions_x {
+                let x = sanitize_f32(raw_x, 0.0, 0.0, 1.0) as f64;
+                let dist = if spec.reverse {
+                    (x - head).rem_euclid(1.0)
+                } else {
+                    (head - x).rem_euclid(1.0)
+                };
+                let intensity = if dist < tail_len {
+                    (1.0 - dist / tail_len).powf(2.2) as f32
+                } else {
+                    0.0
+                };
+                let c = spec.secondary_color.scale(0.18).lerp(spec.color, intensity);
+                out.push(c.scale(brightness));
+            }
+        }
+    }
+}
+
 /// Render one frame of `spec` for `led_count` LEDs.
 ///
 /// `time_s` is a shared clock in seconds, so every device that uses the same
@@ -435,5 +524,29 @@ mod tests {
         assert!(!EffectKind::Rainbow.uses_secondary_color());
         assert!(!EffectKind::Spectrum.uses_secondary_color());
         assert!(!EffectKind::Custom.uses_secondary_color());
+
+        assert!(EffectKind::Gradient.uses_direction());
+        assert!(EffectKind::Rainbow.uses_direction());
+        assert!(EffectKind::Wave.uses_direction());
+        assert!(EffectKind::Comet.uses_direction());
+        assert!(!EffectKind::Solid.uses_direction());
+        assert!(!EffectKind::Breathing.uses_direction());
+        assert!(!EffectKind::Spectrum.uses_direction());
+        assert!(!EffectKind::Custom.uses_direction());
+    }
+
+    #[test]
+    fn spatial_effect_aligns_columns_across_rows() {
+        let positions = [0.0f32, 1.0, 0.0, 1.0];
+        let spec = EffectSpec {
+            kind: EffectKind::Rainbow,
+            brightness: 1.0,
+            ..EffectSpec::default()
+        };
+        let mut out = Vec::new();
+        render_effect_spatial_into(&spec, &positions, 0.5, 0.0, &mut out);
+        assert_eq!(out.len(), 4);
+        assert_eq!(out[0], out[2]);
+        assert_eq!(out[1], out[3]);
     }
 }

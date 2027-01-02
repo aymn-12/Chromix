@@ -4,7 +4,7 @@ members = ["crates/*"]
 default-members = ["crates/rgb-ui"]
 
 [workspace.package]
-version = "1.1.0"
+version = "1.2.0"
 edition = "2024"
 license = "MIT"
 
@@ -16,6 +16,7 @@ tokio-util = { version = "0.7", features = ["rt"] }
 # --- GUI ---
 slint = "1.19"
 slint-build = "1.19"
+tray-icon = { version = "0.29", default-features = false }
 
 # --- Hardware ---
 rusb = { version = "0.9", features = ["vendored"] }
