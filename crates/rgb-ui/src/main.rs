@@ -11,6 +11,7 @@
 
 mod engine;
 mod storage;
+mod updater;
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -85,6 +86,12 @@ struct AppState {
     settings_path: PathBuf,
     settings_dirty: bool,
     save_timer: Timer,
+    /// Self-updater runtime state.
+    update_busy: Arc<AtomicBool>,
+    available_update: Option<updater::ReleaseInfo>,
+    update_ready: bool,
+    restarting: bool,
+    startup_update_timer: Timer,
     /// Channel to the dedicated real-time engine thread.
     engine: EngineHandle,
     last_fps_label: String,
@@ -647,6 +654,7 @@ fn main() -> anyhow::Result<()> {
     let plugins = load_trusted_plugins();
 
     let ui = AppWindow::new().map_err(|err| anyhow::anyhow!("failed to create window: {err}"))?;
+    ui.set_app_version(format!("v{}", updater::CURRENT_VERSION).into());
     ui.invoke_apply_theme(saved_settings.dark_theme);
     ui.set_is_laptop(system_profile.machine_kind == MachineKind::Laptop);
     ui.set_machine_label(system_profile.summary_label().into());
@@ -781,6 +789,11 @@ fn main() -> anyhow::Result<()> {
         settings_path,
         settings_dirty: false,
         save_timer: Timer::default(),
+        update_busy: Arc::new(AtomicBool::new(false)),
+        available_update: None,
+        update_ready: false,
+        restarting: false,
+        startup_update_timer: Timer::default(),
         engine,
         last_fps_label: String::new(),
         devices_model: Rc::new(VecModel::default()),
@@ -1401,6 +1414,170 @@ fn main() -> anyhow::Result<()> {
         });
     }
 
+    // --- Software updates (verified GitHub Releases + user-consented restart) ---
+    {
+        let weak = ui.as_weak();
+        let state = Rc::clone(&state);
+        ui.on_check_updates(move || {
+            let Some(ui) = weak.upgrade() else { return };
+            trigger_update_check(&ui, &state, false);
+        });
+    }
+
+    {
+        let weak = ui.as_weak();
+        let state = Rc::clone(&state);
+        ui.on_install_update(move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let (info, busy) = {
+                let st = state.borrow();
+                if st.update_ready {
+                    return;
+                }
+                let Some(info) = st.available_update.clone() else {
+                    return;
+                };
+                if st.update_busy.swap(true, Ordering::AcqRel) {
+                    return;
+                }
+                (info, Arc::clone(&st.update_busy))
+            };
+
+            ui.set_update_state(4);
+            ui.set_update_progress(0.0);
+            ui.set_update_detail(format!("Downloading v{}…", info.version).into());
+            set_status(&ui, format!("Downloading Chromix v{}…", info.version));
+
+            let thread_weak = ui.as_weak();
+            let thread_busy = Arc::clone(&busy);
+            let version_label = info.version.clone();
+            let spawn_res = std::thread::Builder::new()
+                .name("chromix-update-install".into())
+                .spawn(move || {
+                    let progress_weak = thread_weak.clone();
+                    let result = updater::download_and_install_update(&info, move |stage| {
+                        let w = progress_weak.clone();
+                        let _ = slint::invoke_from_event_loop(move || {
+                            let Some(ui) = w.upgrade() else { return };
+                            match stage {
+                                updater::DownloadStage::Downloading { downloaded, total } => {
+                                    let frac = if total > 0 {
+                                        (downloaded as f32 / total as f32).clamp(0.0, 1.0)
+                                    } else {
+                                        0.0
+                                    };
+                                    let dl_mb = downloaded as f64 / (1024.0 * 1024.0);
+                                    let total_mb = total as f64 / (1024.0 * 1024.0);
+                                    ui.set_update_state(4);
+                                    ui.set_update_progress(frac);
+                                    ui.set_update_detail(
+                                        if total > 0 {
+                                            format!("Downloading {dl_mb:.1} / {total_mb:.1} MB")
+                                        } else {
+                                            format!("Downloading {dl_mb:.1} MB")
+                                        }
+                                        .into(),
+                                    );
+                                }
+                                updater::DownloadStage::Verifying => {
+                                    ui.set_update_state(5);
+                                    ui.set_update_progress(1.0);
+                                    ui.set_update_detail("Verifying SHA-256 checksum…".into());
+                                }
+                                updater::DownloadStage::Replacing => {
+                                    ui.set_update_state(5);
+                                    ui.set_update_progress(1.0);
+                                    ui.set_update_detail("Installing chromix.exe…".into());
+                                }
+                            }
+                        });
+                    });
+
+                    thread_busy.store(false, Ordering::Release);
+                    let _ = slint::invoke_from_event_loop(move || {
+                        let Some(ui) = thread_weak.upgrade() else { return };
+                        let Some(state_rc) = UI_STATE.with(|cell| cell.borrow().clone()) else {
+                            return;
+                        };
+                        match result {
+                            Ok(()) => {
+                                state_rc.borrow_mut().update_ready = true;
+                                ui.set_update_state(6);
+                                ui.set_update_progress(1.0);
+                                ui.set_update_detail(
+                                    format!("v{version_label} verified and installed").into(),
+                                );
+                                ui.set_update_modal_open(true);
+                                set_status(
+                                    &ui,
+                                    format!(
+                                        "Update v{version_label} ready — restart when convenient"
+                                    ),
+                                );
+                            }
+                            Err(err) => {
+                                ui.set_update_state(7);
+                                ui.set_update_detail(err.to_string().into());
+                                set_status(&ui, "Update failed");
+                            }
+                        }
+                    });
+                });
+
+            if let Err(err) = spawn_res {
+                busy.store(false, Ordering::Release);
+                ui.set_update_state(7);
+                ui.set_update_detail(format!("Could not start update thread: {err}").into());
+            }
+        });
+    }
+
+    {
+        let weak = ui.as_weak();
+        let state = Rc::clone(&state);
+        ui.on_restart_for_update(move || {
+            let Some(ui) = weak.upgrade() else { return };
+            {
+                let mut st = state.borrow_mut();
+                if !st.update_ready || st.restarting {
+                    return;
+                }
+                st.restarting = true;
+                st.flush_settings_now();
+            }
+
+            match updater::spawn_restarted_app() {
+                Ok(()) => {
+                    let _ = slint::quit_event_loop();
+                }
+                Err(err) => {
+                    state.borrow_mut().restarting = false;
+                    ui.set_update_state(7);
+                    ui.set_update_detail(
+                        format!(
+                            "Could not relaunch Chromix automatically: {err}. Please close and open Chromix manually."
+                        )
+                        .into(),
+                    );
+                }
+            }
+        });
+    }
+
+    // One-shot silent background update check 2 seconds after startup.
+    {
+        let weak = ui.as_weak();
+        let state_for_timer = Rc::clone(&state);
+        state.borrow().startup_update_timer.start(
+            TimerMode::SingleShot,
+            Duration::from_secs(2),
+            move || {
+                let Some(ui) = weak.upgrade() else { return };
+                trigger_update_check(&ui, &state_for_timer, true);
+            },
+        );
+    }
+
     ui.run()
         .map_err(|err| anyhow::anyhow!("UI event loop error: {err}"))?;
 
@@ -1411,4 +1588,69 @@ fn main() -> anyhow::Result<()> {
         cell.borrow_mut().take();
     });
     Ok(())
+}
+
+fn trigger_update_check(ui: &AppWindow, state: &Rc<RefCell<AppState>>, silent_errors: bool) {
+    let busy = {
+        let st = state.borrow();
+        if st.update_ready || st.update_busy.swap(true, Ordering::AcqRel) {
+            return;
+        }
+        Arc::clone(&st.update_busy)
+    };
+
+    if !silent_errors {
+        ui.set_update_state(1);
+        ui.set_update_detail("Checking GitHub Releases…".into());
+    }
+
+    let thread_weak = ui.as_weak();
+    let thread_busy = Arc::clone(&busy);
+    let spawn_res = std::thread::Builder::new()
+        .name("chromix-update-check".into())
+        .spawn(move || {
+            let result = updater::check_latest_release();
+            thread_busy.store(false, Ordering::Release);
+
+            let _ = slint::invoke_from_event_loop(move || {
+                let Some(ui) = thread_weak.upgrade() else { return };
+                let Some(state_rc) = UI_STATE.with(|cell| cell.borrow().clone()) else {
+                    return;
+                };
+                match result {
+                    Ok(updater::CheckOutcome::UpToDate) => {
+                        if !silent_errors {
+                            ui.set_update_state(2);
+                            ui.set_update_detail("Up to date".into());
+                        }
+                    }
+                    Ok(updater::CheckOutcome::Available(info)) => {
+                        let size_mb = info.binary_size as f64 / (1024.0 * 1024.0);
+                        let version_label = format!("v{}", info.version);
+                        state_rc.borrow_mut().available_update = Some(info.clone());
+                        ui.set_update_latest_version(version_label.clone().into());
+                        ui.set_update_notes(info.notes.into());
+                        ui.set_update_size_text(format!("{size_mb:.2} MB").into());
+                        ui.set_update_state(3);
+                        set_status(&ui, format!("Update {version_label} available"));
+                    }
+                    Err(err) => {
+                        if silent_errors {
+                            tracing::debug!(error = %err, "Background update check skipped");
+                        } else {
+                            ui.set_update_state(7);
+                            ui.set_update_detail(err.to_string().into());
+                        }
+                    }
+                }
+            });
+        });
+
+    if let Err(err) = spawn_res {
+        busy.store(false, Ordering::Release);
+        if !silent_errors {
+            ui.set_update_state(7);
+            ui.set_update_detail(format!("Could not start update check: {err}").into());
+        }
+    }
 }

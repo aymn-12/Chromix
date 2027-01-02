@@ -4,6 +4,13 @@ All notable changes to **Chromix** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.0] - 2027-01-02
+
+### Added
+- **Verified In-App Self-Updater:** Checks GitHub Releases over HTTPS (`native-tls` / Windows Schannel), strictly validates download URLs against the official repository prefix, requires and verifies `SHA256SUMS.txt` byte-for-byte before swapping `chromix.exe` safely via `self-replace`, and enforces a `100 MiB` download limit with RAII temp-file cleanup.
+- **Update Modal & Restart Consent UI:** Clear status pill in the top capsule dock and clickable version trigger in the footer open a dedicated **Software Update** dialog showing release notes, download progress, verification status, and explicit **Restart Now** / **Later** confirmation before relaunching.
+- **Unit Tests:** Added 6 updater tests covering SemVer comparison (including prerelease filtering), `SHA256SUMS.txt` parsing, URL allowlist validation, release note formatting, and streaming SHA-256 + size-limit verification.
+
 ## [1.0.0] - 2027-01-02
 
 ### Added

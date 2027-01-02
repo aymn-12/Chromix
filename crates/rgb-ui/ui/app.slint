@@ -98,6 +98,16 @@ export component AppWindow inherits Window {
     in property <string> preview-subtitle: "";
     in property <string> status-text: "Ready";
 
+    // ----- Self-updater state pushed by Rust -----
+    in property <string> app-version: "v1.1.0";
+    in-out property <bool> update-modal-open: false;
+    in property <int> update-state: 0; // 0=Idle, 1=Checking, 2=UpToDate, 3=Available, 4=Downloading, 5=Verifying/Installing, 6=ReadyToRestart, 7=Error
+    in property <string> update-latest-version: "";
+    in property <string> update-notes: "";
+    in property <string> update-size-text: "";
+    in property <float> update-progress: 0;
+    in property <string> update-detail: "";
+
     // ----- State owned by the UI -----
     in-out property <int> current-tab: 0; // 0 = Studio, 1 = Devices, 2 = Profiles
     in-out property <int> hardware-filter: 0; // 0 = All, 1 = Mice, 2 = Keyboards, 3 = Other
@@ -151,6 +161,9 @@ export component AppWindow inherits Window {
     callback delete-profile(int);
     callback add-wled(string, string, string);
     callback remove-device(int);
+    callback check-updates();
+    callback install-update();
+    callback restart-for-update();
 
     VerticalLayout {
         width: 100%;
@@ -227,6 +240,21 @@ export component AppWindow inherits Window {
                     horizontal-stretch: 1;
                     alignment: end;
                     spacing: 8px;
+
+                    if root.update-state == 3 || root.update-state == 4 || root.update-state == 5 || root.update-state == 6 : MgButton {
+                        y: (parent.height - self.height) / 2;
+                        height: 34px;
+                        pill: true;
+                        primary: root.update-state == 3 || root.update-state == 6;
+                        label: root.update-state == 6
+                            ? "Restart to update"
+                            : (root.update-state == 4 || root.update-state == 5)
+                                ? "Updating…"
+                                : "Update " + root.update-latest-version;
+                        clicked => {
+                            root.update-modal-open = true;
+                        }
+                    }
 
                     if root.is-laptop : MgButton {
                         y: (parent.height - self.height) / 2;
@@ -1507,6 +1535,430 @@ export component AppWindow inherits Window {
                     font-size: 11px;
                     horizontal-alignment: right;
                     vertical-alignment: center;
+                }
+
+                Rectangle {
+                    width: 1px;
+                    height: 11px;
+                    y: (parent.height - self.height) / 2;
+                    background: Theme.hairline;
+                }
+
+                Rectangle {
+                    height: 25px;
+                    width: ver-text.preferred-width + 4px;
+                    horizontal-stretch: 0;
+                    background: transparent;
+
+                    ver-text := Text {
+                        width: 100%;
+                        height: 100%;
+                        text: root.update-state == 6
+                            ? root.app-version + " · Restart ready"
+                            : root.update-state == 3
+                                ? root.app-version + " · Update " + root.update-latest-version
+                                : root.app-version + " · Check updates";
+                        color: (root.update-state == 3 || root.update-state == 6 || ver-touch.has-hover)
+                            ? Theme.primary
+                            : Theme.muted-foreground;
+                        font-size: 11px;
+                        font-weight: (root.update-state == 3 || root.update-state == 6) ? 600 : 400;
+                        horizontal-alignment: right;
+                        vertical-alignment: center;
+                    }
+
+                    ver-touch := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            root.update-modal-open = true;
+                            if root.update-state == 0 || root.update-state == 2 || root.update-state == 7 {
+                                root.check-updates();
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // ===================== Software Update Modal Overlay =====================
+    if root.update-modal-open : Rectangle {
+        x: 0px;
+        y: 0px;
+        width: 100%;
+        height: 100%;
+        background: #00000088;
+
+        TouchArea {
+            clicked => {
+                if root.update-state != 4 && root.update-state != 5 {
+                    root.update-modal-open = false;
+                }
+            }
+        }
+
+        Rectangle {
+            width: 500px;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            border-radius: Theme.radius-lg;
+            background: Theme.card;
+            border-width: 1px;
+            border-color: Theme.border;
+            clip: true;
+
+            // Absorb clicks inside the dialog so the backdrop handler does not close it.
+            TouchArea {}
+
+            VerticalLayout {
+                padding: 22px;
+                spacing: 16px;
+
+                // Header
+                HorizontalLayout {
+                    spacing: 12px;
+
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 2px;
+
+                        Text {
+                            text: "Software Update";
+                            color: Theme.card-foreground;
+                            font-size: 16px;
+                            font-weight: 700;
+                        }
+
+                        Text {
+                            text: "Installed: " + root.app-version;
+                            color: Theme.muted-foreground;
+                            font-size: 12px;
+                        }
+                    }
+
+                    if root.update-state != 4 && root.update-state != 5 : MgButton {
+                        label: "Close";
+                        height: 30px;
+                        pill: true;
+                        y: (parent.height - self.height) / 2;
+                        clicked => {
+                            root.update-modal-open = false;
+                        }
+                    }
+                }
+
+                Rectangle {
+                    height: 1px;
+                    background: Theme.hairline;
+                }
+
+                // State 0: Idle
+                if root.update-state == 0 : VerticalLayout {
+                    spacing: 14px;
+
+                    Text {
+                        text: "Check GitHub Releases for a newer verified version of Chromix. Updates are SHA-256 checked before replacing chromix.exe.";
+                        color: Theme.foreground;
+                        font-size: 13px;
+                        wrap: word-wrap;
+                    }
+
+                    HorizontalLayout {
+                        alignment: end;
+                        spacing: 8px;
+
+                        MgButton {
+                            label: "Check for Updates";
+                            primary: true;
+                            pill: true;
+                            clicked => { root.check-updates(); }
+                        }
+                    }
+                }
+
+                // State 1: Checking
+                if root.update-state == 1 : VerticalLayout {
+                    spacing: 12px;
+
+                    Text {
+                        text: "Checking GitHub Releases…";
+                        color: Theme.card-foreground;
+                        font-size: 13px;
+                        font-weight: 600;
+                    }
+
+                    Rectangle {
+                        height: 6px;
+                        border-radius: 3px;
+                        background: Theme.muted;
+                        clip: true;
+
+                        Rectangle {
+                            width: parent.width * 0.4;
+                            height: 100%;
+                            border-radius: 3px;
+                            background: Theme.primary;
+                            x: parent.width * 0.3;
+                        }
+                    }
+
+                    Text {
+                        text: "Contacting api.github.com over HTTPS…";
+                        color: Theme.muted-foreground;
+                        font-size: 12px;
+                    }
+                }
+
+                // State 2: Up to date
+                if root.update-state == 2 : VerticalLayout {
+                    spacing: 14px;
+
+                    Rectangle {
+                        border-radius: Theme.radius-md;
+                        background: Theme.status-ok-bg;
+                        border-width: 1px;
+                        border-color: Theme.status-ok-border;
+
+                        HorizontalLayout {
+                            padding: 14px;
+                            spacing: 10px;
+
+                            Text {
+                                text: "You're on the latest version (" + root.app-version + ").";
+                                color: Theme.status-ok-text;
+                                font-size: 13px;
+                                font-weight: 600;
+                                wrap: word-wrap;
+                            }
+                        }
+                    }
+
+                    HorizontalLayout {
+                        alignment: end;
+                        spacing: 8px;
+
+                        MgButton {
+                            label: "Check Again";
+                            pill: true;
+                            clicked => { root.check-updates(); }
+                        }
+                    }
+                }
+
+                // State 3: Update available
+                if root.update-state == 3 : VerticalLayout {
+                    spacing: 14px;
+
+                    Rectangle {
+                        border-radius: Theme.radius-md;
+                        background: Theme.muted;
+                        border-width: 1px;
+                        border-color: Theme.hairline;
+
+                        HorizontalLayout {
+                            padding-left: 14px;
+                            padding-right: 14px;
+                            padding-top: 10px;
+                            padding-bottom: 10px;
+                            spacing: 10px;
+
+                            Text {
+                                horizontal-stretch: 1;
+                                text: root.app-version + "  →  " + root.update-latest-version;
+                                color: Theme.card-foreground;
+                                font-size: 14px;
+                                font-weight: 700;
+                                vertical-alignment: center;
+                            }
+
+                            Text {
+                                text: root.update-size-text + " · SHA-256 verified";
+                                color: Theme.muted-foreground;
+                                font-size: 12px;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        height: 150px;
+                        border-radius: Theme.radius-md;
+                        background: Theme.muted;
+                        border-width: 1px;
+                        border-color: Theme.hairline;
+                        clip: true;
+
+                        ScrollView {
+                            VerticalLayout {
+                                padding: 12px;
+                                Text {
+                                    text: root.update-notes;
+                                    color: Theme.foreground;
+                                    font-size: 12.5px;
+                                    wrap: word-wrap;
+                                }
+                            }
+                        }
+                    }
+
+                    HorizontalLayout {
+                        alignment: end;
+                        spacing: 8px;
+
+                        MgButton {
+                            label: "Later";
+                            pill: true;
+                            clicked => { root.update-modal-open = false; }
+                        }
+
+                        MgButton {
+                            label: "Download & Install";
+                            primary: true;
+                            pill: true;
+                            clicked => { root.install-update(); }
+                        }
+                    }
+                }
+
+                // State 4 & 5: Downloading / Verifying & Installing
+                if root.update-state == 4 || root.update-state == 5 : VerticalLayout {
+                    spacing: 12px;
+
+                    Text {
+                        text: root.update-detail;
+                        color: Theme.card-foreground;
+                        font-size: 13px;
+                        font-weight: 600;
+                        wrap: word-wrap;
+                    }
+
+                    Rectangle {
+                        height: 8px;
+                        border-radius: 4px;
+                        background: Theme.muted;
+                        clip: true;
+
+                        Rectangle {
+                            x: 0px;
+                            y: 0px;
+                            height: 100%;
+                            width: root.update-state == 5
+                                ? parent.width
+                                : parent.width * max(0.0, min(1.0, root.update-progress));
+                            border-radius: 4px;
+                            background: Theme.primary;
+
+                            animate width {
+                                duration: 90ms;
+                                easing: ease-out;
+                            }
+                        }
+                    }
+
+                    Text {
+                        text: "RGB lighting keeps running while Chromix updates. You will be asked before restarting.";
+                        color: Theme.muted-foreground;
+                        font-size: 12px;
+                        wrap: word-wrap;
+                    }
+                }
+
+                // State 6: Ready to restart (explicit user consent)
+                if root.update-state == 6 : VerticalLayout {
+                    spacing: 14px;
+
+                    Rectangle {
+                        border-radius: Theme.radius-md;
+                        background: Theme.status-ok-bg;
+                        border-width: 1px;
+                        border-color: Theme.status-ok-border;
+
+                        VerticalLayout {
+                            padding: 14px;
+                            spacing: 6px;
+
+                            Text {
+                                text: "Update " + root.update-latest-version + " is ready";
+                                color: Theme.status-ok-text;
+                                font-size: 14px;
+                                font-weight: 700;
+                            }
+
+                            Text {
+                                text: "SHA-256 verified and chromix.exe updated. Restart Chromix now to launch the new version?";
+                                color: Theme.status-ok-text;
+                                font-size: 12.5px;
+                                wrap: word-wrap;
+                            }
+                        }
+                    }
+
+                    HorizontalLayout {
+                        alignment: end;
+                        spacing: 8px;
+
+                        MgButton {
+                            label: "Later";
+                            pill: true;
+                            clicked => { root.update-modal-open = false; }
+                        }
+
+                        MgButton {
+                            label: "Restart Now";
+                            primary: true;
+                            pill: true;
+                            clicked => { root.restart-for-update(); }
+                        }
+                    }
+                }
+
+                // State 7: Error
+                if root.update-state == 7 : VerticalLayout {
+                    spacing: 14px;
+
+                    Rectangle {
+                        border-radius: Theme.radius-md;
+                        background: Theme.status-warn-bg;
+                        border-width: 1px;
+                        border-color: Theme.status-warn-border;
+
+                        VerticalLayout {
+                            padding: 14px;
+                            spacing: 4px;
+
+                            Text {
+                                text: "Update could not complete";
+                                color: Theme.status-warn-text;
+                                font-size: 13px;
+                                font-weight: 700;
+                            }
+
+                            Text {
+                                text: root.update-detail;
+                                color: Theme.status-warn-text;
+                                font-size: 12px;
+                                wrap: word-wrap;
+                            }
+                        }
+                    }
+
+                    HorizontalLayout {
+                        alignment: end;
+                        spacing: 8px;
+
+                        MgButton {
+                            label: "Close";
+                            pill: true;
+                            clicked => { root.update-modal-open = false; }
+                        }
+
+                        MgButton {
+                            label: "Try Again";
+                            primary: true;
+                            pill: true;
+                            clicked => { root.check-updates(); }
+                        }
+                    }
                 }
             }
         }
