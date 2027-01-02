@@ -8,6 +8,7 @@
   <p><strong>Open-source desktop RGB and ARGB controller built in Rust and Slint.</strong></p>
 
   <p>
+    <img alt="Release" src="https://img.shields.io/badge/Release-v1.0.0-D97757?style=flat-square" />
     <img alt="Rust" src="https://img.shields.io/badge/Rust-2024%20edition-D97757?style=flat-square&logo=rust&logoColor=white" />
     <img alt="Slint" src="https://img.shields.io/badge/GUI-Slint%201.19-34D399?style=flat-square" />
     <img alt="Platform" src="https://img.shields.io/badge/Platform-Windows%2010%2F11-9C87F5?style=flat-square" />
@@ -27,7 +28,8 @@ If no software-controllable RGB hardware is connected yet, Chromix starts in **P
 - **8 real-time lighting modes:** `Solid`, `Gradient`, `Breathing`, `Rainbow`, `Wave`, `Comet`, `Spectrum`, and `Custom LEDs` (click individual LEDs in the stage to paint them).
 - **Adaptive hardware stage:** Single-zone devices render as a centered glowing orb; multi-LED strips, fans, and keyboards render as interactive diffused arrays. Unsupported controls (like secondary color or direction on 1-zone devices) hide automatically.
 - **Low overhead:** A monotonic `f64` phase clock runs on a dedicated background thread. Static modes sleep on the channel at near-zero CPU/GPU usage, unchanged frames are skipped, UI previews cap at 25 FPS while hardware updates at full rate, and laptops get a `30 Hz Eco` toggle.
-- **Automatic persistence:** Theme, sync mode, laptop eco FPS, active device, and every per-device effect save automatically to `settings.json` with a 250 ms debounce and atomic temp-file writes, alongside named snapshots in `profiles.json`.
+- **WLED LAN control:** Add and remove ESP32/ESP8266 WLED strips over UDP DRGB directly from the **Devices** tab, with strict IP/port/LED validation and automatic persistence in `settings.json`.
+- **Automatic persistence:** Theme, sync mode, laptop eco FPS, active device, saved WLED controllers, and every per-device effect save automatically to `settings.json` with a 250 ms debounce and atomic temp-file writes, alongside named snapshots in `profiles.json`.
 - **Conflict detection:** Scans running processes on Windows and warns if vendor RGB software is competing for the same controllers.
 - **Device safety by design:** Enumeration is strictly read-only. Drivers only open a real HID interface when it exposes a vendor-defined usage page (`0xFF00..=0xFFFF`) **and** matches an explicit `VID:PID` allowlist. Standard mice and keyboards (`UP 0x0001`) are never written to.
 - **Headless daemon with local IPC:** `chromix-service.exe --daemon` keeps lighting alive without the window and listens on the local Windows Named Pipe `\\.\pipe\chromix-rgb-v1`.
@@ -68,6 +70,8 @@ All hardware drivers require an explicit `VID:PID` match and a vendor-defined HI
 | Sinowealth / Redragon / Glorious | HID | Direct RGB report |
 | Roccat Swarm | HID | Direct RGB report |
 | WLED (ESP32 / ESP8266) | LAN UDP | DRGB protocol (port `21324`) |
+
+> **Compatibility & Verification Note (v1.0.0):** All 17 vendor HID encoders are unit-tested against their documented packet layouts and protected by strict `VID:PID` + vendor usage page (`0xFF00–0xFFFF`) allowlists. Real-world hardware verification across every brand is community-driven — please open an issue with your `VID:PID` and device behavior if you test a controller. SMBus RAM/motherboard lighting is planned for a future release, and Windows binaries are currently unsigned (SmartScreen may show **More info → Run anyway**).
 
 Additional hardware can be recognized without recompiling via descriptor-only TOML files in `%APPDATA%\Chromix\Chromix\config\plugins\` (see [plugins/example-vendor.toml](plugins/example-vendor.toml)). Manifests never contain raw write commands.
 

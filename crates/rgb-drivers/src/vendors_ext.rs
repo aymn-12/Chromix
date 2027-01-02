@@ -516,14 +516,25 @@ impl WledDevice {
     pub const MAX_DRGB_LEDS: usize = 490;
 
     pub fn connect(name: impl Into<String>, target: SocketAddr, led_count: usize) -> Result<Self, HalError> {
+        if target.port() == 0 {
+            return Err(HalError::Transport("WLED UDP port must be non-zero".to_string()));
+        }
         let led_count = led_count.clamp(1, Self::MAX_DRGB_LEDS);
-        let socket = UdpSocket::bind("0.0.0.0:0")
+        let bind_addr = if target.is_ipv6() {
+            "[::]:0"
+        } else {
+            "0.0.0.0:0"
+        };
+        let socket = UdpSocket::bind(bind_addr)
             .map_err(|e| HalError::Transport(format!("WLED UDP bind failed: {e}")))?;
+        socket
+            .set_nonblocking(true)
+            .map_err(|e| HalError::Transport(format!("WLED UDP nonblocking setup failed: {e}")))?;
         let info = DeviceInfo {
             id: DeviceId(format!("wled:{target}")),
             name: name.into(),
             vendor: "WLED".to_string(),
-            transport: Transport::Usb, // LAN/UDP strip
+            transport: Transport::Udp,
             led_count,
             writable: true,
             form_factor: DeviceFormFactor::Strip,
@@ -583,6 +594,17 @@ mod tests {
             &mut buf,
         );
         assert_eq!(buf, vec![0x02, 0x02, 10, 20, 30, 40, 50, 60]);
+    }
+
+    #[test]
+    fn wled_connect_rejects_zero_port_and_uses_udp_transport() {
+        let zero: SocketAddr = "127.0.0.1:0".parse().unwrap();
+        assert!(WledDevice::connect("Bad", zero, 30).is_err());
+
+        let valid: SocketAddr = "127.0.0.1:21324".parse().unwrap();
+        let dev = WledDevice::connect("Desk", valid, 30).expect("valid loopback WLED");
+        assert_eq!(dev.info().transport, Transport::Udp);
+        assert_eq!(dev.info().id.0, "wled:127.0.0.1:21324");
     }
 
     #[test]

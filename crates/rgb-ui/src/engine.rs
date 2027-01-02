@@ -54,6 +54,18 @@ pub enum EngineCommand {
     SetTargetFps(u32),
     /// Trigger an asynchronous read-only hardware/conflict/plugin scan.
     RescanHardware,
+    /// Hot-add a device (for example a WLED LAN controller) to the running engine.
+    AddDevice {
+        device: Box<dyn RgbDevice>,
+        effect: EffectSpec,
+    },
+    /// Replace the engine's active device set atomically (e.g. when removing the
+    /// last real device or transitioning out of virtual preview mode).
+    ReplaceDevices {
+        devices: Vec<Box<dyn RgbDevice>>,
+        effects: Vec<EffectSpec>,
+        selected: usize,
+    },
     /// Stop the engine loop cleanly.
     Shutdown,
 }
@@ -132,7 +144,7 @@ impl Drop for EngineHandle {
 }
 
 fn run_engine_loop(
-    mut devices: Vec<Box<dyn RgbDevice>>,
+    devices: Vec<Box<dyn RgbDevice>>,
     initial_effect: EffectSpec,
     initial_fps: u32,
     rx: Receiver<EngineCommand>,
@@ -163,11 +175,15 @@ fn run_engine_loop(
     let mut fps_window_start = Instant::now();
     let mut fps_frames: u32 = 0;
 
+    let mut devices = devices;
     let apply_cmd = |cmd: EngineCommand,
+                     devices: &mut Vec<Box<dyn RgbDevice>>,
                      sync_all: &mut bool,
                      shared_effect: &mut EffectSpec,
-                     device_effects: &mut [EffectSpec],
-                     device_clocks: &mut [PhaseClock],
+                     device_effects: &mut Vec<EffectSpec>,
+                     device_clocks: &mut Vec<PhaseClock>,
+                     last_device_frames: &mut Vec<Vec<RgbColor>>,
+                     last_sent_preview: &mut Vec<RgbColor>,
                      shared_clock: &PhaseClock,
                      selected_preview: &mut usize,
                      preview_visible: &mut bool,
@@ -231,6 +247,45 @@ fn run_engine_loop(
             EngineCommand::RescanHardware => {
                 spawn_background_scan(&scan_in_flight, &mailbox, &notify_ui);
             }
+            EngineCommand::AddDevice { device, effect } => {
+                devices.push(device);
+                device_effects.push(effect.normalized());
+                device_clocks.push(*shared_clock);
+                last_device_frames.push(Vec::new());
+                *selected_preview = devices.len().saturating_sub(1);
+                last_sent_preview.clear();
+                *dirty = true;
+                *idle_reported = false;
+            }
+            EngineCommand::ReplaceDevices {
+                devices: next_devices,
+                effects: next_effects,
+                selected,
+            } => {
+                let count = next_devices.len();
+                *devices = next_devices;
+                device_effects.clear();
+                for i in 0..count {
+                    let eff = next_effects
+                        .get(i)
+                        .cloned()
+                        .unwrap_or_else(|| shared_effect.clone())
+                        .normalized();
+                    device_effects.push(eff);
+                }
+                device_clocks.clear();
+                device_clocks.resize(count, *shared_clock);
+                last_device_frames.clear();
+                last_device_frames.resize(count, Vec::new());
+                *selected_preview = if count == 0 {
+                    0
+                } else {
+                    selected.min(count - 1)
+                };
+                last_sent_preview.clear();
+                *dirty = true;
+                *idle_reported = false;
+            }
             EngineCommand::Shutdown => return false,
         }
         true
@@ -243,10 +298,13 @@ fn run_engine_loop(
                 Ok(cmd) => {
                     if !apply_cmd(
                         cmd,
+                        &mut devices,
                         &mut sync_all,
                         &mut shared_effect,
                         &mut device_effects,
                         &mut device_clocks,
+                        &mut last_device_frames,
+                        &mut last_sent_preview,
                         &shared_clock,
                         &mut selected_preview,
                         &mut preview_visible,
@@ -286,10 +344,13 @@ fn run_engine_loop(
                 Ok(cmd) => {
                     if !apply_cmd(
                         cmd,
+                        &mut devices,
                         &mut sync_all,
                         &mut shared_effect,
                         &mut device_effects,
                         &mut device_clocks,
+                        &mut last_device_frames,
+                        &mut last_sent_preview,
                         &shared_clock,
                         &mut selected_preview,
                         &mut preview_visible,

@@ -243,11 +243,11 @@ async fn main() -> anyhow::Result<()> {
                     window_start = Instant::now();
                 }
 
-                if let Some(deadline) = deadline {
-                    if Instant::now() >= deadline {
-                        println!("Finished {} second(s) of real-time rendering.", args.seconds);
-                        break;
-                    }
+                if let Some(deadline) = deadline
+                    && Instant::now() >= deadline
+                {
+                    println!("Finished {} second(s) of real-time rendering.", args.seconds);
+                    break;
                 }
             }
         }
@@ -343,10 +343,10 @@ fn spawn_ipc_server(tx: mpsc::Sender<IpcEnvelope>, token: CancellationToken) {
                                 }
                                 Err(msg) => IpcResponse::Error { message: msg },
                             };
-                            if let Ok(line) = encode_response(&resp) {
-                                if writer.write_all(line.as_bytes()).await.is_err() {
-                                    break;
-                                }
+                            if let Ok(line) = encode_response(&resp)
+                                && writer.write_all(line.as_bytes()).await.is_err()
+                            {
+                                break;
                             }
                         }
                         Err(_) => break,

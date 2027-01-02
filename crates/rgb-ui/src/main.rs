@@ -21,18 +21,19 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use rgb_core::{EffectKind, EffectSpec, Profile, RgbColor};
-use rgb_drivers::DriverRegistry;
+use rgb_drivers::{DriverRegistry, WledDevice};
 use rgb_hal::{
     ConflictProcess, DetectedHardware, DeviceCapabilities, DeviceInfo, HardwareKind, MachineKind,
-    SystemProfile, adaptive_demo_devices, group_physical_devices, scan_hardware,
+    RgbDevice, SystemProfile, adaptive_demo_devices, group_physical_devices, scan_hardware,
 };
 use rgb_plugins::PluginManifest;
 use slint::{Color, ComponentHandle, Model, SharedString, Timer, TimerMode, VecModel};
 
 use crate::engine::{EngineCommand, EngineHandle, EngineMailbox};
 use crate::storage::{
-    AppSettings, load_profiles, load_settings, load_trusted_plugins, persist_profiles,
-    persist_settings, profiles_location, settings_location, validate_profile_name,
+    AppSettings, MAX_WLED_DEVICES, WledConfig, load_profiles, load_settings, load_trusted_plugins,
+    persist_profiles, persist_settings, profiles_location, settings_location,
+    validate_profile_name, validate_wled_input,
 };
 
 slint::include_modules!();
@@ -62,6 +63,12 @@ struct AppState {
     selected: usize,
     /// Static metadata of controlled devices.
     devices: Vec<DeviceInfo>,
+    /// Host form factor (used when falling back to virtual preview devices).
+    machine_kind: MachineKind,
+    /// True while showing virtual preview devices rather than real hardware/WLED.
+    using_preview_devices: bool,
+    /// Persisted LAN WLED controllers.
+    wled_devices: Vec<WledConfig>,
     /// Read-only HID/USB hardware interfaces found on the bus.
     hardware: Vec<DetectedHardware>,
     /// Active filter for the hardware inspector (0 = All, 1 = Peripherals, 2 = Vendor HID).
@@ -172,6 +179,7 @@ impl AppState {
             eco_fps: Some(self.eco_fps),
             selected_device_id: self.devices.get(self.selected).map(|d| d.id.0.clone()),
             device_effects,
+            wled_devices: self.wled_devices.clone(),
         }
     }
 
@@ -195,10 +203,10 @@ impl AppState {
         self.save_timer
             .start(TimerMode::SingleShot, Duration::from_millis(250), move || {
                 UI_STATE.with(|cell| {
-                    if let Some(rc) = cell.borrow().clone() {
-                        if let Ok(mut st) = rc.try_borrow_mut() {
-                            st.flush_settings_now();
-                        }
+                    if let Some(rc) = cell.borrow().clone()
+                        && let Ok(mut st) = rc.try_borrow_mut()
+                    {
+                        st.flush_settings_now();
                     }
                 });
             });
@@ -303,6 +311,7 @@ fn device_items(st: &AppState) -> Vec<DeviceItem> {
                 effect_label: eff.kind.label().into(),
                 accent_color: to_slint_color(eff.color),
                 selected: index == st.selected,
+                removable: info.id.0.starts_with("wled:"),
             }
         })
         .collect()
@@ -569,6 +578,40 @@ fn update_led_model(model: &VecModel<Color>, colors: &[RgbColor]) {
 // Entry point
 // ---------------------------------------------------------------------------
 
+fn connect_wled_configs(configs: &[WledConfig]) -> Vec<Box<dyn RgbDevice>> {
+    let mut out: Vec<Box<dyn RgbDevice>> = Vec::new();
+    for cfg in configs {
+        let Some(addr) = cfg.socket_addr() else {
+            tracing::warn!("Skipping invalid WLED address {}:{}", cfg.host, cfg.port);
+            continue;
+        };
+        match WledDevice::connect(cfg.name.clone(), addr, cfg.led_count) {
+            Ok(dev) => {
+                tracing::info!("Configured WLED device: {} ({addr})", cfg.name);
+                out.push(Box::new(dev));
+            }
+            Err(err) => {
+                tracing::warn!("Could not initialize WLED {} ({addr}): {err}", cfg.name);
+            }
+        }
+    }
+    out
+}
+
+fn preview_notice_for_hardware(hardware: &[DetectedHardware]) -> String {
+    let grouped = group_physical_devices(hardware);
+    let first_peripheral = grouped
+        .iter()
+        .find(|d| d.category.is_peripheral())
+        .map(|d| d.display_name.as_str());
+    match first_peripheral {
+        Some(name) => format!(
+            "No software-controllable RGB hardware found. \"{name}\" uses built-in hardware lighting only — showing virtual preview."
+        ),
+        None => "No software-controllable RGB hardware detected — showing virtual preview devices.".to_string(),
+    }
+}
+
 fn main() -> anyhow::Result<()> {
     tracing_subscriber::fmt()
         .with_env_filter(
@@ -589,7 +632,9 @@ fn main() -> anyhow::Result<()> {
     };
     let initial_fps = if eco_fps { 30 } else { 60 };
     let initial_hw = scan_hardware();
-    let real_devices = DriverRegistry::default().probe_writable_devices(&initial_hw);
+    let mut real_devices = DriverRegistry::default().probe_writable_devices(&initial_hw);
+    let saved_wled = saved_settings.wled_devices.clone();
+    real_devices.extend(connect_wled_configs(&saved_wled));
     let using_preview = real_devices.is_empty();
     let devices = if !using_preview {
         real_devices
@@ -608,18 +653,7 @@ fn main() -> anyhow::Result<()> {
     ui.set_eco_fps(eco_fps);
     ui.set_using_preview_devices(using_preview);
     if using_preview {
-        let grouped = group_physical_devices(&initial_hw);
-        let first_peripheral = grouped
-            .iter()
-            .find(|d| d.category.is_peripheral())
-            .map(|d| d.display_name.as_str());
-        let notice = match first_peripheral {
-            Some(name) => format!(
-                "No software-controllable RGB hardware found. \"{name}\" uses built-in hardware lighting only — showing virtual preview."
-            ),
-            None => "No software-controllable RGB hardware detected — showing virtual preview devices.".to_string(),
-        };
-        ui.set_preview_notice(notice.into());
+        ui.set_preview_notice(preview_notice_for_hardware(&initial_hw).into());
     }
 
     let mailbox = Arc::new(EngineMailbox::default());
@@ -658,42 +692,42 @@ fn main() -> anyhow::Result<()> {
                     return;
                 };
 
-                if let Ok(mut slot) = mb.preview.lock() {
-                    if let Some(update) = slot.take() {
-                        let mut st = state_rc.borrow_mut();
-                        if !update.colors.is_empty() {
-                            update_led_model(&st.led_model, &update.colors);
-                        }
-                        if let Some(fps) = update.fps {
-                            let label = if fps <= 0.0 {
-                                "Idle".to_string()
-                            } else {
-                                format!("{fps:.0} FPS")
-                            };
-                            if st.last_fps_label != label {
-                                ui.set_fps_text(label.clone().into());
-                                st.last_fps_label = label;
-                            }
+                if let Ok(mut slot) = mb.preview.lock()
+                    && let Some(update) = slot.take()
+                {
+                    let mut st = state_rc.borrow_mut();
+                    if !update.colors.is_empty() {
+                        update_led_model(&st.led_model, &update.colors);
+                    }
+                    if let Some(fps) = update.fps {
+                        let label = if fps <= 0.0 {
+                            "Idle".to_string()
+                        } else {
+                            format!("{fps:.0} FPS")
+                        };
+                        if st.last_fps_label != label {
+                            ui.set_fps_text(label.clone().into());
+                            st.last_fps_label = label;
                         }
                     }
                 }
 
-                if let Ok(mut slot) = mb.scan.lock() {
-                    if let Some(scan) = slot.take() {
-                        let mut st = state_rc.borrow_mut();
-                        st.hardware = scan.hardware;
-                        st.conflicts = scan.conflicts;
-                        st.plugins = scan.plugins;
-                        sync_hardware(&ui, &st);
-                        let hw_count = st.hardware.len();
-                        let conflict_count = st.conflicts.len();
-                        set_status(
-                            &ui,
-                            format!(
-                                "Scan complete · {hw_count} bus interface(s) · {conflict_count} conflict(s)"
-                            ),
-                        );
-                    }
+                if let Ok(mut slot) = mb.scan.lock()
+                    && let Some(scan) = slot.take()
+                {
+                    let mut st = state_rc.borrow_mut();
+                    st.hardware = scan.hardware;
+                    st.conflicts = scan.conflicts;
+                    st.plugins = scan.plugins;
+                    sync_hardware(&ui, &st);
+                    let hw_count = st.hardware.len();
+                    let conflict_count = st.conflicts.len();
+                    set_status(
+                        &ui,
+                        format!(
+                            "Scan complete · {hw_count} bus interface(s) · {conflict_count} conflict(s)"
+                        ),
+                    );
                 }
             })
             .is_err()
@@ -733,6 +767,9 @@ fn main() -> anyhow::Result<()> {
         device_effects: restored_effects,
         selected: restored_selected,
         devices: device_infos,
+        machine_kind: system_profile.machine_kind,
+        using_preview_devices: using_preview,
+        wled_devices: saved_wled,
         hardware: Vec::new(),
         hardware_filter: 0,
         conflicts: Vec::new(),
@@ -1126,6 +1163,140 @@ fn main() -> anyhow::Result<()> {
             st.push_active_effect_to_engine();
             refresh_summary(&ui, &st);
             st.mark_dirty_and_schedule_save();
+        });
+    }
+
+    // --- WLED LAN (UDP DRGB) add / remove ---
+    {
+        let weak = ui.as_weak();
+        let state = Rc::clone(&state);
+        ui.on_add_wled(move |name, host, leds| {
+            let Some(ui) = weak.upgrade() else { return };
+            let cfg = match validate_wled_input(name.as_str(), host.as_str(), leds.as_str()) {
+                Ok(c) => c,
+                Err(msg) => {
+                    set_status(&ui, msg);
+                    return;
+                }
+            };
+            let mut st = state.borrow_mut();
+            if st.wled_devices.len() >= MAX_WLED_DEVICES {
+                set_status(&ui, format!("Maximum of {MAX_WLED_DEVICES} WLED devices reached."));
+                return;
+            }
+            let dev_id = cfg.device_id();
+            if st.wled_devices.iter().any(|w| w.device_id() == dev_id) {
+                set_status(&ui, format!("WLED controller {dev_id} is already added."));
+                return;
+            }
+            let Some(addr) = cfg.socket_addr() else {
+                set_status(&ui, "Invalid WLED socket address.");
+                return;
+            };
+            let wled = match WledDevice::connect(cfg.name.clone(), addr, cfg.led_count) {
+                Ok(d) => d,
+                Err(err) => {
+                    set_status(&ui, format!("Could not add WLED controller: {err}"));
+                    return;
+                }
+            };
+            let info = wled.info().clone();
+            let effect = st.active_effect().clone().normalized();
+
+            st.wled_devices.push(cfg.clone());
+            if st.using_preview_devices {
+                st.using_preview_devices = false;
+                ui.set_using_preview_devices(false);
+                st.devices = vec![info];
+                st.device_effects = vec![effect.clone()];
+                st.selected = 0;
+                st.engine.send(EngineCommand::ReplaceDevices {
+                    devices: vec![Box::new(wled)],
+                    effects: vec![effect],
+                    selected: 0,
+                });
+            } else {
+                st.devices.push(info);
+                st.device_effects.push(effect.clone());
+                st.selected = st.devices.len() - 1;
+                st.engine.send(EngineCommand::AddDevice {
+                    device: Box::new(wled),
+                    effect,
+                });
+            }
+
+            ui.set_wled_name("".into());
+            ui.set_wled_host("".into());
+            ui.set_wled_leds("60".into());
+            ui.set_active_device_index(st.selected as i32);
+            sync_controls_from_active(&ui, &mut st);
+            sync_devices(&ui, &st);
+            st.mark_dirty_and_schedule_save();
+            set_status(&ui, format!("Added WLED \"{}\" ({addr} · {} LEDs)", cfg.name, cfg.led_count));
+        });
+    }
+
+    {
+        let weak = ui.as_weak();
+        let state = Rc::clone(&state);
+        ui.on_remove_device(move |index| {
+            let Some(ui) = weak.upgrade() else { return };
+            let mut st = state.borrow_mut();
+            if index < 0 || index as usize >= st.devices.len() {
+                return;
+            }
+            let target_id = st.devices[index as usize].id.0.clone();
+            if !target_id.starts_with("wled:") {
+                return;
+            }
+            let removed_name = st.devices[index as usize].name.clone();
+            let mut prior_effects: BTreeMap<String, EffectSpec> = BTreeMap::new();
+            for (i, info) in st.devices.iter().enumerate() {
+                if let Some(eff) = st.device_effects.get(i) {
+                    prior_effects.insert(info.id.0.clone(), eff.clone());
+                }
+            }
+
+            st.wled_devices.retain(|w| w.device_id() != target_id);
+            let mut next_devices = DriverRegistry::default().probe_writable_devices(&st.hardware);
+            next_devices.extend(connect_wled_configs(&st.wled_devices));
+            let using_preview = next_devices.is_empty();
+            if using_preview {
+                next_devices = adaptive_demo_devices(st.machine_kind);
+            }
+
+            let next_infos: Vec<DeviceInfo> = next_devices.iter().map(|d| d.info().clone()).collect();
+            let next_effects: Vec<EffectSpec> = next_infos
+                .iter()
+                .map(|info| {
+                    prior_effects
+                        .get(&info.id.0)
+                        .cloned()
+                        .unwrap_or_default()
+                        .normalized()
+                })
+                .collect();
+
+            st.using_preview_devices = using_preview;
+            st.devices = next_infos;
+            st.device_effects = next_effects.clone();
+            st.selected = 0;
+
+            ui.set_using_preview_devices(using_preview);
+            if using_preview {
+                ui.set_preview_notice(preview_notice_for_hardware(&st.hardware).into());
+            }
+            ui.set_active_device_index(0);
+
+            st.engine.send(EngineCommand::ReplaceDevices {
+                devices: next_devices,
+                effects: next_effects,
+                selected: 0,
+            });
+            sync_controls_from_active(&ui, &mut st);
+            sync_devices(&ui, &st);
+            st.mark_dirty_and_schedule_save();
+            set_status(&ui, format!("Removed WLED \"{removed_name}\""));
         });
     }
 

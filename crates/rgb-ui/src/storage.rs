@@ -2,9 +2,11 @@
 
 use std::collections::BTreeMap;
 use std::io::Write;
+use std::net::{IpAddr, SocketAddr};
 use std::path::{Path, PathBuf};
 
 use rgb_core::{EffectSpec, Profile};
+use rgb_drivers::WledDevice;
 use rgb_plugins::PluginManifest;
 use serde::{Deserialize, Serialize};
 
@@ -12,9 +14,95 @@ pub const MAX_PROFILES_BYTES: u64 = 1024 * 1024; // 1 MiB
 pub const MAX_PROFILES: usize = 100;
 pub const MAX_PROFILE_NAME_LEN: usize = 80;
 pub const MAX_SETTINGS_BYTES: u64 = 512 * 1024; // 512 KiB
+pub const MAX_WLED_DEVICES: usize = 32;
+pub const MAX_WLED_NAME_LEN: usize = 48;
 
 fn default_dark_theme() -> bool {
     true
+}
+
+fn default_wled_port() -> u16 {
+    WledDevice::DEFAULT_PORT
+}
+
+/// Persisted LAN WLED (UDP DRGB) controller entry.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WledConfig {
+    pub name: String,
+    pub host: String,
+    #[serde(default = "default_wled_port")]
+    pub port: u16,
+    pub led_count: usize,
+}
+
+impl WledConfig {
+    pub fn device_id(&self) -> String {
+        if let Ok(ip) = self.host.parse::<IpAddr>() {
+            let addr = SocketAddr::new(ip, self.port);
+            format!("wled:{addr}")
+        } else {
+            format!("wled:{}:{}", self.host, self.port)
+        }
+    }
+
+    pub fn socket_addr(&self) -> Option<SocketAddr> {
+        let ip = self.host.parse::<IpAddr>().ok()?;
+        if self.port == 0 {
+            return None;
+        }
+        Some(SocketAddr::new(ip, self.port))
+    }
+}
+
+/// Validate and normalize user-entered WLED controller settings.
+pub fn validate_wled_input(
+    raw_name: &str,
+    raw_host: &str,
+    raw_leds: &str,
+) -> Result<WledConfig, &'static str> {
+    let trimmed_host = raw_host.trim();
+    if trimmed_host.is_empty() {
+        return Err("Enter a WLED IP address (for example 192.168.1.50).");
+    }
+
+    let (ip_str, port) = if let Ok(addr) = trimmed_host.parse::<SocketAddr>() {
+        if addr.port() == 0 {
+            return Err("WLED UDP port must be between 1 and 65535.");
+        }
+        (addr.ip().to_string(), addr.port())
+    } else if let Ok(ip) = trimmed_host.parse::<IpAddr>() {
+        (ip.to_string(), WledDevice::DEFAULT_PORT)
+    } else {
+        return Err("Enter a valid IPv4 or IPv6 address (optional :port).");
+    };
+
+    let led_count = raw_leds
+        .trim()
+        .parse::<usize>()
+        .map_err(|_| "Enter a valid LED count between 1 and 490.")?;
+    if !(1..=WledDevice::MAX_DRGB_LEDS).contains(&led_count) {
+        return Err("WLED LED count must be between 1 and 490.");
+    }
+
+    let name = raw_name.trim();
+    let clean_name = if name.is_empty() {
+        format!("WLED ({ip_str})")
+    } else {
+        if name.chars().count() > MAX_WLED_NAME_LEN {
+            return Err("WLED name is too long (maximum 48 characters).");
+        }
+        if name.chars().any(|c| c.is_control()) {
+            return Err("WLED name cannot contain control characters.");
+        }
+        name.to_string()
+    };
+
+    Ok(WledConfig {
+        name: clean_name,
+        host: ip_str,
+        port,
+        led_count,
+    })
 }
 
 /// Persisted workspace state automatically saved on every change and restored
@@ -31,6 +119,8 @@ pub struct AppSettings {
     pub selected_device_id: Option<String>,
     #[serde(default)]
     pub device_effects: BTreeMap<String, EffectSpec>,
+    #[serde(default)]
+    pub wled_devices: Vec<WledConfig>,
 }
 
 impl Default for AppSettings {
@@ -41,6 +131,7 @@ impl Default for AppSettings {
             eco_fps: None,
             selected_device_id: None,
             device_effects: BTreeMap::new(),
+            wled_devices: Vec::new(),
         }
     }
 }
@@ -193,6 +284,25 @@ pub fn load_settings(path: &Path) -> AppSettings {
                 for spec in settings.device_effects.values_mut() {
                     *spec = spec.clone().normalized();
                 }
+                let mut valid_wled = Vec::new();
+                for entry in settings.wled_devices.into_iter().take(MAX_WLED_DEVICES) {
+                    let raw_addr = if entry.port == WledDevice::DEFAULT_PORT {
+                        entry.host.clone()
+                    } else if entry.host.contains(':') {
+                        format!("[{}]:{}", entry.host, entry.port)
+                    } else {
+                        format!("{}:{}", entry.host, entry.port)
+                    };
+                    if let Ok(cleaned) =
+                        validate_wled_input(&entry.name, &raw_addr, &entry.led_count.to_string())
+                        && !valid_wled
+                            .iter()
+                            .any(|w: &WledConfig| w.device_id() == cleaned.device_id())
+                    {
+                        valid_wled.push(cleaned);
+                    }
+                }
+                settings.wled_devices = valid_wled;
                 settings
             }
             Err(err) => {
@@ -289,6 +399,12 @@ mod tests {
             eco_fps: Some(true),
             selected_device_id: Some("virtual:laptop-kb-16".to_string()),
             device_effects,
+            wled_devices: vec![WledConfig {
+                name: "Desk Strip".to_string(),
+                host: "192.168.1.50".to_string(),
+                port: 21324,
+                led_count: 60,
+            }],
         };
 
         persist_settings(&dir, &path, &settings).expect("persist settings should succeed");
@@ -296,5 +412,27 @@ mod tests {
         assert_eq!(reloaded, settings);
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn validates_wled_inputs_strictly() {
+        let ok = validate_wled_input("", "192.168.1.50", "60").expect("valid ipv4");
+        assert_eq!(ok.port, 21324);
+        assert_eq!(ok.led_count, 60);
+        assert_eq!(ok.name, "WLED (192.168.1.50)");
+
+        let with_port =
+            validate_wled_input("Wall", "192.168.1.51:21330", "120").expect("valid ip:port");
+        assert_eq!(with_port.port, 21330);
+        assert_eq!(with_port.device_id(), "wled:192.168.1.51:21330");
+
+        let ipv6 = validate_wled_input("V6", "::1", "30").expect("valid ipv6");
+        assert_eq!(ipv6.host, "::1");
+        assert_eq!(ipv6.device_id(), "wled:[::1]:21324");
+
+        assert!(validate_wled_input("Bad", "not-an-ip", "30").is_err());
+        assert!(validate_wled_input("Bad", "192.168.1.50:0", "30").is_err());
+        assert!(validate_wled_input("Bad", "192.168.1.50", "0").is_err());
+        assert!(validate_wled_input("Bad", "192.168.1.50", "999").is_err());
     }
 }

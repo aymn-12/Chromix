@@ -18,6 +18,7 @@ export struct DeviceItem {
     effect_label: string,
     accent_color: color,
     selected: bool,
+    removable: bool,
 }
 
 export struct HardwareItem {
@@ -90,6 +91,9 @@ export component AppWindow inherits Window {
     in property <string> fps-text: "0 FPS";
     in-out property <string> profile-name: "";
     in property <string> profile-summary: "";
+    in-out property <string> wled-name: "";
+    in-out property <string> wled-host: "";
+    in-out property <string> wled-leds: "60";
     in property <string> effect-description: "";
     in property <string> preview-subtitle: "";
     in property <string> status-text: "Ready";
@@ -145,6 +149,8 @@ export component AppWindow inherits Window {
     callback save-profile(string);
     callback load-profile(int);
     callback delete-profile(int);
+    callback add-wled(string, string, string);
+    callback remove-device(int);
 
     VerticalLayout {
         width: 100%;
@@ -987,6 +993,17 @@ export component AppWindow inherits Window {
                             }
                         }
 
+                        if d.removable : MgButton {
+                            label: "Remove";
+                            danger: true;
+                            pill: true;
+                            height: 34px;
+                            y: (parent.height - self.height) / 2;
+                            clicked => {
+                                root.remove-device(idx);
+                            }
+                        }
+
                         MgButton {
                             label: "Customize";
                             primary: d.selected;
@@ -999,6 +1016,77 @@ export component AppWindow inherits Window {
                                 root.current-tab = 0;
                                 root.tab-changed(0);
                             }
+                        }
+                    }
+                }
+            }
+
+            // Compact WLED LAN (UDP DRGB) add bar
+            Rectangle {
+                height: 52px;
+                vertical-stretch: 0;
+                border-radius: 26px;
+                background: Theme.capsule;
+                border-width: 1px;
+                border-color: Theme.border;
+
+                HorizontalLayout {
+                    padding-left: 16px;
+                    padding-right: 10px;
+                    spacing: 10px;
+
+                    Text {
+                        text: "WLED LAN";
+                        color: Theme.card-foreground;
+                        font-size: 12px;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                        horizontal-stretch: 0;
+                    }
+
+                    LineEdit {
+                        horizontal-stretch: 1;
+                        height: 32px;
+                        y: (parent.height - self.height) / 2;
+                        text <=> root.wled-name;
+                        placeholder-text: "Name (e.g. Desk Strip)";
+                        accepted => {
+                            root.add-wled(root.wled-name, root.wled-host, root.wled-leds);
+                        }
+                    }
+
+                    LineEdit {
+                        width: 170px;
+                        horizontal-stretch: 0;
+                        height: 32px;
+                        y: (parent.height - self.height) / 2;
+                        text <=> root.wled-host;
+                        placeholder-text: "IP[:port] (192.168.1.50)";
+                        accepted => {
+                            root.add-wled(root.wled-name, root.wled-host, root.wled-leds);
+                        }
+                    }
+
+                    LineEdit {
+                        width: 72px;
+                        horizontal-stretch: 0;
+                        height: 32px;
+                        y: (parent.height - self.height) / 2;
+                        text <=> root.wled-leds;
+                        placeholder-text: "LEDs";
+                        accepted => {
+                            root.add-wled(root.wled-name, root.wled-host, root.wled-leds);
+                        }
+                    }
+
+                    MgButton {
+                        label: "Add WLED";
+                        primary: true;
+                        pill: true;
+                        height: 32px;
+                        y: (parent.height - self.height) / 2;
+                        clicked => {
+                            root.add-wled(root.wled-name, root.wled-host, root.wled-leds);
                         }
                     }
                 }

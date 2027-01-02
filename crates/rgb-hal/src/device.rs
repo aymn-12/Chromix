@@ -12,6 +12,7 @@ pub enum Transport {
     Virtual,
     Hid,
     Usb,
+    Udp,
     Smbus,
 }
 
@@ -21,6 +22,7 @@ impl Transport {
             Transport::Virtual => "Virtual",
             Transport::Hid => "HID",
             Transport::Usb => "USB",
+            Transport::Udp => "UDP",
             Transport::Smbus => "SMBus",
         }
     }

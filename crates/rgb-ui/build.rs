@@ -14,14 +14,13 @@ fn main() {
 }
 
 fn find_rc_exe() -> Option<PathBuf> {
-    if let Ok(output) = Command::new("where.exe").arg("rc.exe").output() {
-        if output.status.success() {
-            if let Some(first) = String::from_utf8_lossy(&output.stdout).lines().next() {
-                let candidate = PathBuf::from(first.trim());
-                if candidate.is_file() {
-                    return Some(candidate);
-                }
-            }
+    if let Ok(output) = Command::new("where.exe").arg("rc.exe").output()
+        && output.status.success()
+        && let Some(first) = String::from_utf8_lossy(&output.stdout).lines().next()
+    {
+        let candidate = PathBuf::from(first.trim());
+        if candidate.is_file() {
+            return Some(candidate);
         }
     }
 
@@ -68,13 +67,24 @@ fn embed_windows_resources() {
     let rc_file = out_dir.join("app.rc");
     let res_file = out_dir.join("app.res");
 
+    let pkg_version = std::env::var("CARGO_PKG_VERSION").unwrap_or_else(|_| "1.0.0".to_string());
+    let mut parts = pkg_version
+        .split('.')
+        .map(|p| p.parse::<u32>().unwrap_or(0));
+    let (v_major, v_minor, v_patch) = (
+        parts.next().unwrap_or(1),
+        parts.next().unwrap_or(0),
+        parts.next().unwrap_or(0),
+    );
+    let file_ver_csv = format!("{v_major},{v_minor},{v_patch},0");
+
     let ico_rc_path = ico_abs.to_string_lossy().replace('\\', "/");
     let rc_content = format!(
         r#"1 ICON "{ico_rc_path}"
 
 1 VERSIONINFO
-FILEVERSION 0,1,0,0
-PRODUCTVERSION 0,1,0,0
+FILEVERSION {file_ver_csv}
+PRODUCTVERSION {file_ver_csv}
 FILEFLAGSMASK 0x3fL
 FILEFLAGS 0x0L
 FILEOS 0x40004L
@@ -87,12 +97,12 @@ BEGIN
         BEGIN
             VALUE "CompanyName", "Chromix Contributors\0"
             VALUE "FileDescription", "Chromix - Open-Source RGB Controller\0"
-            VALUE "FileVersion", "0.1.0\0"
+            VALUE "FileVersion", "{pkg_version}\0"
             VALUE "InternalName", "chromix\0"
             VALUE "LegalCopyright", "MIT License\0"
             VALUE "OriginalFilename", "chromix.exe\0"
             VALUE "ProductName", "Chromix\0"
-            VALUE "ProductVersion", "0.1.0\0"
+            VALUE "ProductVersion", "{pkg_version}\0"
         END
     END
     BLOCK "VarFileInfo"

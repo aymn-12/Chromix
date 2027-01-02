@@ -1,0 +1,32 @@
+# Changelog
+
+All notable changes to **Chromix** are documented in this file.
+
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [1.0.0] - 2027-01-02
+
+### Added
+- **WLED LAN UI & Persistence:** Add and remove WLED controllers (ESP32/ESP8266, UDP DRGB port `21324`) directly from the **Devices** tab with IPv4/IPv6 + port + LED count (`1..=490`) validation and automatic persistence in `settings.json`.
+- **Live Engine Hot-Swap:** Added `AddDevice` and `ReplaceDevices` engine commands so adding or removing WLED strips updates the real-time thread without restarting or dropping frames.
+- **Dedicated `Transport::Udp`:** Accurate transport labeling for LAN UDP controllers instead of reporting them as USB.
+- **Dynamic Win32 Version Metadata:** `crates/rgb-ui/build.rs` now reads `CARGO_PKG_VERSION` directly so `chromix.exe` properties stay in sync with `Cargo.toml`.
+- **Release Automation:** Added `.github/workflows/release.yml` to build Windows x64 release binaries (`chromix.exe`, `chromix-service.exe`), generate `SHA256SUMS.txt`, and publish GitHub Releases on `v*` tags.
+- **Core Desktop App & Engine:**
+  - Claude matte Light/Dark Slint UI with custom motion-graphic components (`MgCapsuleNav`, `MgFader`, `MgHueFader`, `MgColorSlot`, `MgLedStage`).
+  - 8 real-time lighting modes (`Solid`, `Gradient`, `Breathing`, `Rainbow`, `Wave`, `Comet`, `Spectrum`, `Custom LEDs`) driven by a monotonic `f64` phase clock.
+  - Zero-CPU idle sleep for static modes, 25 FPS UI preview cap, and `30 Hz Eco` mode for laptops.
+  - Crash-safe atomic JSON persistence (`settings.json`, `profiles.json`) with 250 ms debounce and shutdown flush.
+  - 17 allowlisted vendor HID protocol encoders (51 `VID:PID` entries) plus descriptor-only TOML plugin loading.
+  - Standalone `chromix-service.exe` headless daemon with local Windows Named Pipe IPC (`\\.\pipe\chromix-rgb-v1`).
+  - Windows RGB conflict process detection and read-only HID/USB bus inspector.
+
+### Fixed
+- `WledDevice::connect` now binds the matching address family (`0.0.0.0:0` or `[::]:0`), rejects port `0`, and enables non-blocking UDP writes so the real-time engine thread cannot stall.
+
+### Known Limitations
+- Vendor HID protocol encoders are verified by unit tests against documented packet specs; real-world confirmation across all 17 brands depends on community hardware testing.
+- SMBus control (for RAM and some motherboards) is not implemented yet.
+- Windows release executables are unsigned; SmartScreen may prompt **More info → Run anyway**.
+- Platform-specific integrations (conflict detection, battery/laptop profile, Named Pipe IPC) target Windows 10/11 (64-bit).
+- The desktop GUI runs its own internal engine loop and does not yet attach directly to `chromix-service.exe`.

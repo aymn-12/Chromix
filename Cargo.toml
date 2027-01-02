@@ -4,7 +4,7 @@ members = ["crates/*"]
 default-members = ["crates/rgb-ui"]
 
 [workspace.package]
-version = "0.1.0"
+version = "1.0.0"
 edition = "2024"
 license = "MIT"
 
@@ -52,6 +52,11 @@ opt-level = 3
 lto = "thin"
 codegen-units = 1
 strip = true
+
+# Fast debug builds: keep line tables for backtraces while cutting link time
+# and debug artifact size dramatically on Windows.
+[profile.dev]
+debug = "line-tables-only"
 
 # Keep dependencies optimized even in debug builds so Slint stays responsive
 # while the workspace itself still compiles fast.

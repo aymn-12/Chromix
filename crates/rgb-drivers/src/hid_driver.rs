@@ -5,6 +5,7 @@
 //! 1. The device exposes a vendor-defined HID usage page (`0xFF00..=0xFFFF`).
 //! 2. Its `(vendor_id, product_id)` matches an explicitly reviewed allowlist
 //!    entry for a documented protocol.
+//!
 //! Standard mouse/keyboard endpoints (`UP 0x0001`) are never opened for writes.
 
 use rgb_core::RgbColor;
